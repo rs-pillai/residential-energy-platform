@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from engine.balance import Balance, Battery
+from engine.balance import Balance, Battery, limit_exports
 from engine.finance import Costs
 from engine.tariffs import Pricing
 
@@ -56,7 +56,9 @@ def grid_flows(load, generation, hours, battery, usable, initial):
 class StorageResults:
     imports: np.ndarray
     exports: np.ndarray
+    curtailed: np.ndarray
     savings: np.ndarray
+    export_income_pv: np.ndarray
     operating_value: np.ndarray
 
 
@@ -68,6 +70,8 @@ def evaluate_storage(base: Balance, battery: Battery, capacities: np.ndarray,
     load, solar = f.demand_kwh.to_numpy(), f.pv_kwh.to_numpy()
     buy = pricing.rates.import_per_kwh.to_numpy()
     sell = pricing.rates.export_per_kwh.to_numpy()
+    positive = pricing.rates.positive_export_per_kwh.to_numpy()
+    income_pv = np.zeros_like(capacities)
     usable = capacities * ((battery.max_pct-battery.min_pct)/100)
     stock = np.zeros_like(usable)
     operating = np.zeros_like(usable)
@@ -76,12 +80,19 @@ def evaluate_storage(base: Balance, battery: Battery, capacities: np.ndarray,
         if not repeat:
             generation = solar * (1-costs.degradation_pct/100)**(year-1)
             imports, exports, end = grid_flows(load, generation, hours, battery, usable, stock)
-            saving = ((load-imports)*buy + exports*sell).sum(axis=1)
+            delivered = limit_exports(exports, hours, base.export_limit_kw)
+            avoided = ((load-imports)*buy).sum(axis=1)
+            net_credit = (delivered*sell).sum(axis=1)
+            income = (delivered*positive).sum(axis=1)
             if year == 1:
-                first = imports.sum(axis=1), exports.sum(axis=1), saving
+                first = (imports.sum(axis=1), delivered.sum(axis=1),
+                         (exports-delivered).sum(axis=1), avoided+net_credit)
             # Identical input traces and identical opening stock give identical flows.
             repeat = costs.degradation_pct == 0 and np.array_equal(stock, end)
             stock = end
-        net = saving * (1+costs.escalation_pct/100)**(year-1) - sum(costs.expenses(year, True))
-        operating += net / (1+costs.discount_pct/100)**year
-    return StorageResults(*first, operating)
+        buy_factor, sell_factor = costs.price_factors(year)
+        net = avoided*buy_factor + net_credit*sell_factor - sum(costs.expenses(year, True))
+        discount = (1+costs.discount_pct/100)**year
+        operating += net / discount
+        income_pv += income * sell_factor / discount
+    return StorageResults(*first, income_pv, operating)

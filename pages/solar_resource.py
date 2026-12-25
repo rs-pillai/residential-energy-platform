@@ -79,8 +79,10 @@ def build_panel():
             number("losses_pct", "Other DC losses", "%", 10, 0, 100),
             number("efficiency_pct", "Inverter efficiency", "%", 96, 0, 100),
             number("gamma_pct_c", "Power coefficient", "%/°C", -0.4, -1, 0),
+            number("export_limit_kw", "Site export limit", "kW AC", None, 0, 1000),
         ], className="solar-fields"),
-        html.P("Edit a setting and press Enter or leave the field to recalculate with loaded weather."),
+        html.P("Leave the site limit blank for unlimited export. Zero prevents export. Household demand "
+               "and storage take priority. These charts show available PV before site curtailment."),
     ], className="solar-panel")
 
     return html.Div([

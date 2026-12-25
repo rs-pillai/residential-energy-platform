@@ -9,7 +9,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen.canvas import Canvas
 
 from engine.context import RunContext
-from engine.optimisation import Solution
+from engine.optimisation import GOALS, Solution
 from services.economics import Analysis
 from services.reports import rows, summary
 
@@ -199,9 +199,10 @@ def assumptions_page(r: Report, c: RunContext, sizing=False):
         ("Coverage", ("Shared dates only" if c.partial else "Full demand period") + " • End time exclusive"),
     ]
     if pv:
+        limit = "unlimited" if pv.export_limit_kw is None else f"{pv.export_limit_kw:g} kW"
         data += [("PV and inverter", "Per equipment offer" if sizing else
                   f"{pv.capacity_kwp:g} kWp DC • {pv.inverter_kw:g} kW AC"),
-                 ("Orientation", f"Tilt {pv.tilt_deg:g}° • Azimuth {pv.azimuth_deg:g}° clockwise from north"),
+                 ("Orientation", f"Tilt {pv.tilt_deg:g}° • Azimuth {pv.azimuth_deg:g}° from north • Export {limit}"),
                  ("Conversion", f"DC losses {pv.losses_pct:g}% • Inverter {pv.efficiency_pct:g}% • "
                   f"Temperature coefficient {pv.gamma_pct_c:g}%/°C")]
     if b:
@@ -233,7 +234,7 @@ def assumptions_page(r: Report, c: RunContext, sizing=False):
              f"PV and inverter {num(k.pv_cost)} • Battery {num(k.battery_cost if b else 0)}"),
             ("Installation and grant", f"Installation {num(k.installation)} • Grant {num(k.grant)}"),
             ("Annual maintenance", f"PV {num(k.annual_pv)} • Battery {num(k.annual_battery if b else 0)}"),
-            ("Annual changes", f"PV decline {k.degradation_pct:g}% • Real unit price growth {k.escalation_pct:g}%"),
+            ("Annual changes", f"PV decline {k.degradation_pct:g}% • Real import {k.escalation_pct:g}% • Export {k.export_growth:g}%"),
             ("Inverter replacement", f"{num(k.inverter_cost)} every {k.inverter_every} years"),
         ]
         if b:
@@ -255,7 +256,7 @@ def simulation_pdf(run: Analysis, context: RunContext) -> bytes:
     r.section(222, "Demand and solar generation")
     r.energy(run.balance.intervals)
     grid = [("Direct PV to home", num(d["direct_kwh"])), ("Grid import", num(d["import_kwh"])),
-            ("Grid export", num(d["export_kwh"]))]
+            ("Grid export / curtailed PV", f"{num(d['export_kwh'])} / {num(d['curtailed_kwh'])}")]
     if run.balance.battery:
         grid += [("Charge from PV", num(d["charge_kwh"])), ("Discharge to home", num(d["discharge_kwh"])),
                  ("Conversion losses", num(d["loss_kwh"])), ("Initial / final stored energy",
@@ -276,6 +277,8 @@ def simulation_pdf(run: Analysis, context: RunContext) -> bytes:
                  ("Payback / years", d["simple_payback_year"] if d["simple_payback_year"] is not None else "Not reached"),
                  ("Discounted / years", d["discounted_payback_year"] if d["discounted_payback_year"] is not None else "Not reached")])
         r.section(222, f"Cash flows ({run.tariff.currency})")
+        r.text(RIGHT, 222, f"NPV without positive export payments   {num(d['npv_without_income'])}",
+               9, TEAL, True, True)
         r.returns(a)
         for start, stop in ((0, 12), (12, 40), (40, 51)):
             if start >= len(a):
@@ -300,12 +303,19 @@ def optimisation_pdf(solution: Solution) -> bytes:
     win = data[solution.winner]
     title = (f"{win['pv_kwp']:g} kWp PV with {win['battery_kwh']:g} kWh storage" if win["battery_kwh"]
              else f"{win['pv_kwp']:g} kWp PV alone" if win["pv_kwp"] else "Grid only")
-    r.page(title, f"Highest feasible NPV   /   {solution.years} years   /   {solution.price_year} {solution.currency}")
-    r.tiles([("Net present value", num(win["npv"])), ("Investment", num(win["investment"])),
+    decision = s.decision
+    r.page(title, f"{GOALS[decision.goal]}   /   {solution.years} years   /   {solution.price_year} {solution.currency}")
+    r.tiles([("Tariff NPV", num(win["npv"])), ("Investment", num(win["investment"])),
              ("Year 1 savings", num(win["savings"])), ("Self-sufficiency", pct(win["sufficiency_pct"]))])
-    r.section(233, f"Net investment (horizontal) and NPV (vertical) in {solution.currency}")
+    r.section(233, f"Net investment (horizontal) and tariff NPV (vertical) in {solution.currency}")
     r.scatter(data)
-    eligible = [row["npv"] for row in data if row["status"] == "Eligible"]
+    pick, best = solution.designs[solution.winner], solution.best("npv")
+    stress = solution.best("npv_without_income")
+    score = "npv_without_income" if decision.goal == "no_income" else "npv"
+    eligible = [row[score] for row in data if row["status"] == "Eligible"]
+    lead = ("Objective lead", num(max(0., win[score]-max(eligible))) if eligible else "Only feasible option")
+    if decision.goal == "capital":
+        lead = ("NPV given up", f"{num(best.npv-pick.npv)} of {num(decision.npv_allowance)} allowed")
     body = [
         ("Catalogue", f"{len(s.arrays)} PV offers x ({len(s.batteries)} battery offers + PV alone) + grid only"),
         ("Search coverage", f"{len(data)} evaluated • {solution.feasible_count} feasible • "
@@ -313,7 +323,7 @@ def optimisation_pdf(solution: Solution) -> bytes:
         ("Demand period", period(c)),
         ("Constraints", f"Budget {num(s.budget) if s.budget is not None else 'unlimited'} • "
          f"Minimum self-sufficiency {s.minimum_pct:g}%"),
-        ("NPV lead", num(max(0., win["npv"]-max(eligible))) if eligible else "Only feasible option"),
+        lead,
         ("Year 1 energy", f"Generated {num(win['generation_kwh'])} • Imported {num(win['import_kwh'])} "
          f"• Exported {num(win['export_kwh'])} kWh"),
         ("Selected hardware", f"Inverter {win['inverter_kw']:g} kW • Charge {win['charge_kw']:g} kW • "
@@ -331,7 +341,7 @@ def optimisation_pdf(solution: Solution) -> bytes:
         scope = "Only listed equipment combinations were tested. Other capacities and dispatch policies are outside this search."
     r.table(504, ("Selection", "Evidence"), body, [26, 74], 19 if s.grid else 23, left=(0, 1))
     r.text(LEFT, 733, scope, 9, MUTED)
-    r.text(LEFT, 752, "A minimum coverage constraint can require a negative NPV. Ties favour less capital, then input order.", 9, MUTED)
+    r.text(LEFT, 752, "Minimum targets can require a negative NPV. See Export sensitivity for the comparison without income.", 9, MUTED)
     ordered = sorted(data, key=lambda d: (d["status"] != "Selected", -d["npv"]))
     for start in range(0, len(data), 26):
         block = ordered[start:start+26]
@@ -341,6 +351,35 @@ def optimisation_pdf(solution: Solution) -> bytes:
                  *(num(d[k]) for k in ("investment", "bill", "sufficiency_pct", "npv"))) for d in block]
         r.table(132, ("Status", "PV kWp", "AC kW", "Bat. kWh", "Investment", "Yr 1 bill", "Self-suff. %", "NPV"),
                 body, [23, 9, 9, 10, 13, 11, 12, 13], highlight=0 if start == 0 else None)
-        r.text(LEFT, 756, "Selected first, then ordered by NPV. The comparison CSV includes the full quote and power fields.", 9, MUTED)
+        r.text(LEFT, 756, "Selected first, then ordered by tariff NPV. The comparison CSV includes the full quote and power fields.", 9, MUTED)
+    r.page("Export sensitivity", f"{GOALS[decision.goal]}   /   {solution.price_year} {solution.currency}")
+    r.section(142, "How does the preferred size change?")
+    choices = [("Selected", pick), ("Best tariff NPV", best), ("Best without income", stress)]
+    r.table(161, ("Design", "PV kWp", "Bat. kWh", "Investment", "Tariff NPV", "No income NPV"),
+            [(name, f"{d.array.kwp:g}" if d.array else "0", f"{d.storage.kwh:g}" if d.storage else "0",
+              num(d.investment), num(d.npv), num(d.npv_without_income)) for name, d in choices],
+            [24, 11, 12, 16, 16, 21], highlight=0)
+    r.text(LEFT, 276, "Both benchmarks apply your budget and minimum targets. Zero PV means grid only.", 10)
+    r.text(LEFT, 296, "The stress test removes positive export payments, retaining export charges and physical flows.", 10)
+    r.text(LEFT, 316, "Discounted income is already in tariff NPV. A zero export limit instead curtails all residual surplus.", 10)
+    r.section(363, "Selected system")
+    r.table(382, ("Measure", "Value"), [
+        ("Discounted export income over the project", num(pick.export_income_pv)),
+        ("Year 1 electricity exported (kWh)", num(pick.export_kwh)),
+        ("Year 1 curtailed PV (kWh)", num(pick.curtailed_kwh)),
+        ("Year 1 on-site use / available PV", pct(pick.consumption_pct)),
+        ("Minimum on-site use required", pct(decision.min_consumption_pct)),
+    ], [70, 30])
+    r.text(LEFT, 542, "On-site use includes charging energy. Neither exports nor curtailment count towards it.", 10)
+    previous = solution.smaller_pv()
+    if previous:
+        r.section(591, f"Last PV step from {previous.array.kwp:g} to {pick.array.kwp:g} kWp")
+        r.table(609, ("Change at fixed storage and inverter", solution.currency), [
+            ("Additional investment", num(pick.investment-previous.investment)),
+            ("Change in tariff NPV", num(pick.npv-previous.npv)),
+            ("Change in NPV without income", num(pick.npv_without_income-previous.npv_without_income))
+        ], [70, 30])
+        if previous.violations(s):
+            r.text(LEFT, 723, "The smaller design violates a search limit and is included for comparison only.", 10)
     assumptions_page(r, c, sizing=True)
     return r.finish()

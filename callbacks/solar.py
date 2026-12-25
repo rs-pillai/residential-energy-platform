@@ -12,7 +12,7 @@ from services.solar import SolarError, calculate, load_weather, validated_genera
 BLUE = "#185bce"
 GOLD = "#c07505"
 FIELDS = ("capacity_kwp", "inverter_kw", "tilt_deg", "azimuth_deg", "losses_pct",
-          "efficiency_pct", "gamma_pct_c")
+          "efficiency_pct", "gamma_pct_c", "export_limit_kw")
 
 
 def timeline(generation, columns):

@@ -9,7 +9,9 @@ under the existing self-consumption controller. Scenarios can be exported and re
 The [SolarLab user and methods guide](output/pdf/SolarLab_User_and_Methods_Guide.pdf)
 covers all ten pages, input units, calculations and worked examples. For a first
 run, start on page 3. To check how many designs the optimiser evaluates and
-verify the winning NPV, see pages 17 to 24.
+verify the winning NPV, see pages 17 to 24. Page 30 explains export exposure.
+The [sizing research note](docs/optimisation-research.md) compares methods,
+explains upper-limit solutions and reports eight controlled searches.
 
 ## Launch on macOS
 
@@ -294,14 +296,15 @@ one-way efficiencies expressed as fractions.
 charge    = min(surplus, charge_limit_kW × h, (Smax − S) / ηc)
 discharge = min(deficit, discharge_limit_kW × h, (S − Smin) × ηd)
 S_next    = S + charge × ηc − discharge / ηd
-export    = surplus − charge
+export    = min(surplus − charge, site_limit_kW × h)  # blank means unlimited
+curtailed = surplus − charge − export
 import    = deficit − discharge
 loss      = charge × (1 − ηc) + discharge × (1 / ηd − 1)
 ```
 
 All flows are non-negative. Each interval must satisfy
-`PV + import + S = demand + export + loss + S_next`. No grid charging,
-battery export, degradation, standby consumption, export caps or tariff
+`PV + import + S = demand + export + curtailed + loss + S_next`. No grid charging,
+battery export, battery degradation, standby consumption or tariff
 optimisation are included. Ending inventory remains in storage. Account for
 inventory changes when comparing short periods.
 
@@ -387,8 +390,9 @@ bands and number of days. Contract validity is checked for the reference
 period. The projection assumes continuation of its pricing structure.
 
 The model scales AC PV by `(1 − annual decline)^(year − 1)` and runs the same
-storage controller carrying forward ending inventory. It applies the same
-real growth factor to import and export rates. Identical standing charges
+storage controller carrying forward ending inventory. Real export price growth
+follows import growth unless entered separately in Costs and Finance. Zero
+holds export rates flat in real terms. Identical standing charges
 cancel. The controller continues to prioritise self-consumption regardless
 of price. It does not optimise arbitrage or model changing battery capacity.
 
@@ -531,17 +535,38 @@ synchronous run bounded. Large catalogues and long horizons can take minutes.
    charge, with no usable opening inventory. Inventory carries between years.
    Year-one self-sufficiency uses delivered energy. There is no grid charging,
    tariff arbitrage, battery fade, continuous interpolation or perfect foresight.
-3. For each design i, compute NPV Vᵢ, net investment Cᵢ and first-year
+3. On Solar Resource set the site AC export limit in kW. Leave blank for
+   unrestricted exports or enter zero for no export. Available PV is measured
+   before curtailment. A positive minimum self-consumption requires a specified
+   percentage of available PV to serve loads directly or charge storage in
+   year one. Curtailed energy never counts. Grid-only fails a positive minimum.
+4. For each design i, compute NPV Vᵢ, net investment Cᵢ and first-year
    self-sufficiency Sᵢ. A binary decision xᵢ selects the complete design.
    [Pyomo's HiGHS interface](https://pyomo.readthedocs.io/en/stable/api/pyomo.contrib.appsi.solvers.highs.Highs.html)
    passes this mixed-integer linear model to [HiGHS](https://highs.dev/).
 
 ```text
-maximise  Σ Vᵢ xᵢ
+maximise  Σ Vᵢ xᵢ                        default objective
 subject to Σ xᵢ = 1                       xᵢ ∈ {0,1}
            Σ Cᵢ xᵢ ≤ budget              if supplied
            Σ Sᵢ xᵢ ≥ minimum share (%)   default 0
 ```
+
+Choose the objective in **Optimisation → Selection criteria**.
+
+- **Highest NPV** uses your signed tariff. Profitable exports can favour the
+  largest feasible PV size. Compare the last PV increment at fixed storage.
+- **Highest NPV without export income** maximises Vᵢ minus positive discounted
+  export receipts. Physical flows and export charges remain. Removing positive
+  minutes before averaging preserves charges even in mixed-price intervals.
+- **Lowest investment near best NPV** minimises Cᵢ among feasible designs within
+  your absolute NPV allowance of the best feasible tariff NPV. Zero permits
+  tied designs. Equal investments favour greater tariff NPV, then input order.
+
+Designs failing the minimum on-site share or the applicable NPV floor are
+fixed out of the selection. Both benchmark columns use your budget and energy
+targets before the floor. Simulation always uses the active tariff. Export
+income is included in bill savings and shown separately for audit.
 
 The solver uses one thread, seed zero and zero absolute and relative MIP gap
 targets. A recommendation requires optimal termination and agreement with a
@@ -551,8 +576,8 @@ validates the selection given the modelled outcomes. Uncertainty in weather,
 demand and prices remains. The optimum applies only to the evaluated sizes,
 assumptions and dispatch policy.
 
-The result includes the NPV margin over the next feasible option, the full
-comparison and a CSV. Grid-only supply can win. A binding self-sufficiency
+The result includes the objective margin or upfront saving, the full
+comparison and a CSV. Grid-only supply can win. A binding energy
 target can require negative NPV. **Apply selected system** updates equipment
 and purchase prices in the active forms, starts storage at reserve, and makes
 inherited power limits explicit in your lists. Re-enable storage before
@@ -572,7 +597,7 @@ The live preview counts equipment combinations before solving. With three
 array offers and two storage offers, the optimiser evaluates six pairs,
 three PV-only systems and one grid-only alternative. In quote mode, blank
 lists yield only two options without storage or three with storage. The controller steps
-through the supplied chronology. HiGHS selects among the resulting NPVs.
+through the supplied chronology. HiGHS selects among the resulting designs.
 The result reports aligned interval count, total demand, feasible options and
 exclusions. No unlisted capacity or alternative operating schedule is searched.
 
@@ -607,8 +632,9 @@ hostname and port determine which library is visible. Use the same address
 each time. A phone has a separate library.
 
 - Save an active system with demand and matching historical weather.
-  Version 2 adds capacity ranges and pricing. Existing version 1 quote
-  snapshots still load in Equipment quotes mode. Each snapshot includes
+  Version 3 saves the objective, allowance, on-site target, export limit and
+  price growth. Version 1 quotes and version 2 ranges load with the original
+  highest NPV objective, unlimited export and linked price growth. Each snapshot includes
   the original CSV inputs or archived ERA5 series, site, seasons,
   PV, enabled models, quote lists, constraints, creation time, Git description
   and numerical package versions. A separate index holds the calculated summary.

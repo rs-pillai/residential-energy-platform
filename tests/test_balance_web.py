@@ -13,7 +13,7 @@ from services.balance import run_balance
 DEMAND = "timestamp,demand_kwh\n2024-06-01 11:00,0\n2024-06-01 11:30,2"
 WEATHER = ("timestamp,ghi_wm2,dni_wm2,dhi_wm2,temp_air_c,wind_ms\n"
            "2024-06-01 11:00,500,400,200,20,3\n2024-06-01 12:00,500,400,200,20,3")
-PV = [4, 4, 0, 180, 0, 100, 0]
+PV = [4, 4, 0, 180, 0, 100, 0, None]
 
 
 def invoke(output, *values, trigger=0):
@@ -96,7 +96,7 @@ def test_explicit_run_and_period_billing(profiles):
     tariff = invoke("tariff-status.children", ["on"], 0, 30, 5, 45, "GBP", "UTC", None, None,
                     *(["Daily", None, None, None, None]*3))["sideUpdate"]["active-tariff"]["data"]
     costs = invoke("costs-status.children", ["on"], 1000, 0, 0, 0, 0, 0, 0, 0, 0, 12, 0, 10,
-                   2026, 20, 4, None, tariff)["sideUpdate"]["active-costs"]["data"]
+                   2026, 20, 4, None, None, tariff)["sideUpdate"]["active-costs"]["data"]
     before = invoke("balance-output.children", 0, [], *profiles, None, tariff, costs)
     assert "Select Run analysis" in str(before) and "Graph" not in str(before)
     page = invoke("balance-output.children", 1, [], *profiles, None, tariff, costs)
@@ -121,7 +121,7 @@ def test_complete_year_grid_matches_cash_flow_download():
                     "Daily", "00:00", "12:00", 10, 0,
                     *(["Daily", None, None, None, None]*2))["sideUpdate"]["active-tariff"]["data"]
     costs = invoke("costs-status.children", ["on"], 2000, 0, 0, 0, 0, 0, 0, 0, 0, 12, 0, 10,
-                   2023, 2, 0, None, tariff)["sideUpdate"]["active-costs"]["data"]
+                   2023, 2, 0, None, None, tariff)["sideUpdate"]["active-costs"]["data"]
     inputs = (1, [], profile("Demand"), profile("CSV"), None, tariff, costs)
     result = invoke("balance-output.children", *inputs)
     assert "AgGrid" in str(result) and "£1,504.00" in str(result)
@@ -169,7 +169,7 @@ def test_scenario_callbacks_restore_inputs_and_charts(mode):
     resource = weather["response"]["solar-weather"]["data"]
     saved = invoke("library-save-data.data", 1, None, "Review", "Notes", encode(DEMAND), "load.csv",
                    "UTC", "auto", "Summer", [6], [12], resource, encode(WEATHER), "weather.csv",
-                   None, None, None, "", "", None, 0, mode, .35, 6, .35, 900, 0,
+                   None, None, None, "", "", None, 0, "npv", 0, 0, mode, .35, 6, .35, 900, 0,
                    1, 15, 1, None, 0, *PV)["response"]["library-save-data"]["data"]
     assert saved["summary"]["imports"] == 1
     applied = invoke("library-applied.children", {"payload": saved["payload"]})["sideUpdate"]

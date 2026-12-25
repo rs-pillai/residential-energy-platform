@@ -6,7 +6,7 @@ from dash import ClientsideFunction, Input, Output, State, ctx, no_update, set_p
 
 from callbacks.balance import BATTERY_FIELDS
 from callbacks.economics import BAND, COSTS, TARIFF, message
-from callbacks.optimisation import CONTROLS, MODELS, RANGE_CONTROLS, grid_from_form
+from callbacks.optimisation import CONTROLS, MODELS, RANGE_CONTROLS, decision_inputs, grid_from_form
 from callbacks.solar import FIELDS
 from services.scenarios import capture, decode, import_file
 
@@ -30,6 +30,8 @@ def restore(project, profiles):
         "demand-zone": p.zone, "demand-step": p.interval, "demand-season": p.season,
         "summer-months": list(p.summer), "winter-months": list(p.winter),
         "solar-source": weather.source, "solar-lat": p.site.latitude, "solar-lon": p.site.longitude,
+        "opt-goal": p.decision.goal, "opt-allowance": p.decision.npv_allowance,
+        "opt-consumption": p.decision.min_consumption_pct,
         "opt-arrays": p.arrays, "opt-stores": p.stores, "opt-budget": p.budget, "opt-target": p.target,
         "library-notes": p.notes, "library-name": p.name,
     }
@@ -75,7 +77,7 @@ def register_callbacks(app):
                   *[State("solar-"+k, "value") for k in FIELDS], prevent_initial_call=True,
                   running=[(Output("library-save", "disabled"), True, False)])
     def save(_, contents, name, notes, demand, filename, zone, interval, season, summer, winter,
-             weather, solar, solar_name, battery, tariff, costs, arrays, stores, budget, target, mode, *values):
+             weather, solar, solar_name, battery, tariff, costs, arrays, stores, budget, target, goal, allowance, minimum, mode, *values):
         try:
             if ctx.triggered_id == "library-import":
                 if not contents:
@@ -88,7 +90,8 @@ def register_callbacks(app):
                 pv = values[n:]
                 project, summary = capture(name, notes, demand, filename, zone, interval, season, summer,
                                            winter, weather, solar, solar_name, dict(zip(FIELDS, pv)),
-                                           battery, tariff, costs, arrays, stores, budget, target, grid)
+                                           battery, tariff, costs, arrays, stores, budget, target, grid,
+                                           decision_inputs(goal, allowance, minimum))
             return {"summary": summary, "payload": project.model_dump_json()}
         except (ValueError, ArithmeticError) as exc:
             return {"error": str(exc)}

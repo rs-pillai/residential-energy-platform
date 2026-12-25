@@ -86,7 +86,10 @@ def price_intervals(balance: Balance, tariff: Tariff) -> Pricing:
             or (tariff.valid_to and (end - pd.Timedelta(minutes=1)).date() > tariff.valid_to)):
         raise ValueError("Tariff dates must cover all simulated local dates.")
     # Prefix sums integrate any sub-hour band without expanding a year to minute rows.
-    cumulative = np.pad(tariff.schedule().cumsum(axis=1), ((0, 0), (1, 0), (0, 0)))
+    schedule = tariff.schedule()
+    # Isolate positive payments before averaging across signed price bands.
+    schedule = np.concatenate([schedule, np.maximum(schedule[:, :, 1:], 0.)], axis=2)
+    cumulative = np.pad(schedule.cumsum(axis=1), ((0, 0), (1, 0), (0, 0)))
     duration = f.minutes.to_numpy()
     first = np.minimum(duration, 60 - f.index.minute.to_numpy())
 
@@ -109,7 +112,7 @@ def price_intervals(balance: Balance, tariff: Tariff) -> Pricing:
         prices[crosses] += extra
         days[crosses] += fractions
     rates = pd.DataFrame(prices / duration[:, None] / 100, index=f.index,
-                         columns=["import_per_kwh", "export_per_kwh"])
+                         columns=["import_per_kwh", "export_per_kwh", "positive_export_per_kwh"])
     rates["standing_cost"] = days * tariff.daily / 100
     full_year = local[0] == local[0].normalize() and end == local[0] + pd.DateOffset(years=1)
     return Pricing(rates, full_year)

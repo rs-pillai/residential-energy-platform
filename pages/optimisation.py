@@ -4,11 +4,13 @@ import dash
 from dash import dcc, html
 
 from config import APP_NAME
+from economy_ui import field, choice
+from engine.optimisation import GOALS
 from ui import ANALYSIS
 
 NAME = "Optimisation"
 layout = html.Div([
-    html.Div([html.H1(NAME), html.P("Find the PV and battery sizes that maximise net present value for this household.")]),
+    html.Div([html.H1(NAME), html.P("Compare household savings, export income and upfront investment.")]),
     dcc.Link("Saved Scenarios →", href="/saved-scenarios", className="template-link"),
 ], id="opt-heading", className="demand-title")
 
@@ -70,17 +72,28 @@ panel = html.Section([
     html.Section([
         html.H2("Selection criteria"),
         html.Div([
+            choice("opt-goal", "Optimisation objective",
+                   [{"label": name, "value": key} for key, name in GOALS.items()], "npv"),
+            html.Div(field("opt-allowance", "Maximum NPV to give up", "", 0),
+                     id="opt-allowance-wrap", hidden=True),
+        ], className="solar-fields"),
+        html.P(id="opt-goal-help"),
+        html.Div([
             html.Div([html.Label("Net upfront budget", htmlFor="opt-budget"),
                       html.Div(dcc.Input(id="opt-budget", type="number", step="any",
                                          placeholder="No limit"), className="solar-number")]),
             html.Div([html.Label("Minimum self-sufficiency (%)", htmlFor="opt-target"),
                       html.Div(dcc.Input(id="opt-target", type="number", min=0, max=100, value=0,
                                          step="any"), className="solar-number")]),
+            field("opt-consumption", "Minimum self-consumption", "%", 0),
+            html.Div(id="opt-site-info", className="opt-detail"),
         ], className="solar-fields"),
-        html.P("Leave the budget blank for no limit. The target applies to year one. PV alone and grid-only supply are always compared."),
+        html.P("Self-sufficiency measures household demand served by solar. Self-consumption measures available "
+               "PV used directly or sent to storage. Curtailment counts as unused. Both thresholds apply to year one."),
+        html.P("Leave the budget blank for no limit. A positive threshold excludes grid-only supply."),
         html.Div(id="opt-preview", role="status"),
         html.Div([html.Button("Run optimisation", id="opt-run", className="run-primary"),
-                  html.Small("Maximise NPV · Pyomo + HiGHS")],
+                  html.Small("All combinations · Pyomo + HiGHS")],
                  className="run-row"),
     ], className="solar-panel opt-limits"),
     html.Details([

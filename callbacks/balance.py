@@ -54,6 +54,8 @@ def flow_chart(frame, battery):
     fig = go.Figure()
     trace = go.Scatter if len(frame) <= 12_000 else go.Scattergl
     columns = [("import_kwh", "Grid import", BLUE), ("export_kwh", "Grid export", GOLD)]
+    if frame.curtailed_kwh.any():
+        columns.append(("curtailed_kwh", "Curtailed PV", "#bf4d38"))
     if battery:
         columns += [("charge_kwh", "Charge", GREEN), ("discharge_kwh", "Discharge", "#8154c7")]
     for column, name, colour in columns:
@@ -88,7 +90,8 @@ def results(balance):
     total = f.sum()
     rows = [
         ("Demand", total.demand_kwh, total.demand_kwh),
-        ("PV generation", total.pv_kwh, total.pv_kwh),
+        ("Available PV", total.pv_kwh, total.pv_kwh),
+        ("Site curtailment", total.baseline_curtailed_kwh, total.curtailed_kwh),
         ("Direct PV to home", total.direct_kwh, total.direct_kwh),
         ("Grid import", total.baseline_import_kwh, total.import_kwh),
         ("Grid export", total.baseline_export_kwh, total.export_kwh),
@@ -125,8 +128,8 @@ def results(balance):
         ], className="demand-metrics"),
         html.Details([
             html.Summary("How to read these percentages"),
-            html.P("Self-consumption is the share of PV used directly or sent to storage, including "
-                   "later losses and retained charge. Self-sufficiency is the share of demand met "
+            html.P("Self-consumption is the share of available PV used directly or sent to storage, including "
+                   "later losses and retained charge. Curtailed PV is excluded from on-site use. Self-sufficiency is the share of demand met "
                    "by direct PV and discharge from this period’s PV. Opening energy is drawn first "
                    "and excluded. A zero denominator makes a percentage undefined."),
         ], className="solar-method"),

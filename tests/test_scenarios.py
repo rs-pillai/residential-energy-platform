@@ -76,7 +76,7 @@ def test_invalid_import_format():
 def test_range_scenario_replays_and_rejects_damaged_axes(settings):
     settings["grid"] = dict(pv=dict(minimum=.45, maximum=8, step=.45, rate=600, fixed=200))
     project, summary = capture(**settings)
-    assert project.schema_version == 2
+    assert project.schema_version == 3
     restored, replayed, _ = decode(project.model_dump_json())
     assert restored == project and replayed == summary
     assert restored.grid.pv.sizes()[-1] == 8
@@ -84,3 +84,22 @@ def test_range_scenario_replays_and_rejects_damaged_axes(settings):
     payload["grid"]["pv"]["step"] = 0
     with pytest.raises(ValueError):
         decode(json.dumps(payload))
+
+
+@pytest.mark.parametrize("legacy", [1, 2])
+def test_older_exports_and_new_preferences(settings, legacy):
+    if legacy == 2:
+        settings["grid"] = dict(pv=dict(minimum=1, maximum=3, step=.5, rate=700))
+    project, _ = capture(**settings)
+    old = project.model_dump(mode="json")
+    old.pop("decision")
+    old["system"].pop("export_limit_kw")
+    restored, _, _ = decode(json.dumps(old | dict(schema_version=legacy)))
+    assert restored.system.export_limit_kw is None
+    assert restored.decision.goal == "npv"
+    settings["system"]["export_limit_kw"] = 0
+    settings["decision"] = dict(goal="capital", npv_allowance=400, min_consumption_pct=55)
+    project, _ = capture(**settings)
+    restored, _, _ = decode(project.model_dump_json())
+    assert restored == project and restored.system.export_limit_kw == 0
+    assert restored.decision.npv_allowance == 400

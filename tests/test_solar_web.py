@@ -10,7 +10,7 @@ from app import app
 
 CSV = ("timestamp,ghi_wm2,dni_wm2,dhi_wm2,temp_air_c,wind_ms\n"
        "2024-06-30 11:00,500,400,200,20,3\n2024-06-30 11:30,500,400,200,20,3")
-SETTINGS = [4, 3.68, 0, 180, 10, 96, 0]
+SETTINGS = [4, 3.68, 0, 180, 10, 96, 0, None]
 
 
 def callback(key, values, changed=0):

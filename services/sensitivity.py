@@ -50,7 +50,8 @@ def run_study(key, low, high, points, overlap, load, solar, battery, tariff, cos
         case = Case(read_series(load), read_series(solar), PVSystem.model_validate(system),
                     Weather.model_validate_json(weather), validate_battery(battery),
                     tariff_from(tariff), costs_from(costs), bool(overlap))
-        if (case.generation.source != case.weather.source or case.generation.start != case.weather.starts[0]
+        if ((case.generation.system and case.generation.system.export_limit_kw != case.pv.export_limit_kw)
+                or case.generation.source != case.weather.source or case.generation.start != case.weather.starts[0]
                 or case.generation.minutes != case.weather.minutes
                 or len(case.generation.kwh) != len(case.weather.starts)):
             raise ValueError("PV profile and weather do not match. Reload Solar Resource.")

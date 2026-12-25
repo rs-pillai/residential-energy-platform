@@ -61,3 +61,11 @@ main:has(#costs-heading) #costs-panel { display: block; }
 .opt-mode .dash-options-list-option-wrapper { pointer-events: none; }
 
 #opt-mode label:has(:checked) span { color: white; }
+.opt-evidence p { margin-top: 12px; line-height: 1.6; }
+.opt-evidence .bill-scroll { margin-top: 16px; }
+.opt-evidence table { min-width: 660px; }
+#opt-site-info { margin: auto 0; line-height: 1.8; }
+#opt-goal { min-width: 0; }
+
+.opt-evidence .opt-scroll-hint { display: none; }
+@media (max-width: 780px) { .opt-evidence .opt-scroll-hint { display: block; } }

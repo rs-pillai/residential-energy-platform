@@ -117,7 +117,7 @@ def test_suggestions_cover_every_parameter_and_respect_bounds():
     from engine.sensitivity import PARAMETERS
 
     for key in PARAMETERS:
-        low, high, label = suggest(key, BATTERY, TARIFF, COSTS, *(PV[k] for k in FIELDS))
+        low, high, label = suggest(key, BATTERY, TARIFF, COSTS, *(PV.get(k) for k in FIELDS))
         assert low < high
         assert "Current value" in label
     assert suggest("costs.discount_pct", None, TARIFF, dict(COSTS, discount_pct=-10))[0] == -10

@@ -19,6 +19,7 @@ class Costs(Inputs):
     years: int = Field(ge=1, le=50)
     discount_pct: float = Field(ge=-10, le=100)
     escalation_pct: float = Field(ge=-20, le=30)
+    export_growth_pct: float | None = Field(default=None, ge=-20, le=30)
     degradation_pct: float = Field(ge=0, le=10)
     pv_cost: Cost
     installation: Cost
@@ -30,6 +31,14 @@ class Costs(Inputs):
     inverter_every: Period
     replacement_cost: Cost
     battery_every: Period
+
+    @property
+    def export_growth(self) -> float:
+        return self.escalation_pct if self.export_growth_pct is None else self.export_growth_pct
+
+    def price_factors(self, year: int) -> tuple[float, float]:
+        return ((1 + self.escalation_pct / 100) ** (year - 1),
+                (1 + self.export_growth / 100) ** (year - 1))
 
     def investment(self, storage: bool) -> float:
         return self.pv_cost + self.installation + (self.battery_cost if storage else 0) - self.grant
@@ -59,6 +68,11 @@ class Projection:
     def npv(self) -> float:
         return float(self.annual.cumulative_pv.iloc[-1])
 
+    @property
+    def export_income_pv(self) -> float:
+        """Present value of positive payments. Negative charges stay in both cases."""
+        return float(self.annual.discounted_export_income.sum())
+
     def payback(self, *, discounted: bool) -> int | None:
         """First non-negative year-end after which the balance stays non-negative."""
         column = self.annual.cumulative_pv if discounted else self.annual.cumulative_cash
@@ -78,22 +92,25 @@ def project(balance: Balance, pricing: Pricing, costs: Costs) -> Projection:
     f, rates = balance.intervals, pricing.rates
     if not f.index.equals(rates.index):
         raise ValueError("Project pricing must match the energy intervals.")
-    rows = [(0, -investment, 0., 0., 0.)]
+    rows = [(0, -investment, 0., 0., 0., 0.)]
     current = f
     for year in range(1, costs.years + 1):
         if year > 1 and (storage or costs.degradation_pct):
             scaled = f[["minutes", "demand_kwh", "pv_kwh"]].copy()
             scaled["pv_kwh"] *= (1 - costs.degradation_pct / 100) ** (year - 1)
-            current = dispatch(scaled, balance.battery, current.soc_end_kwh.iloc[-1]).intervals
+            current = dispatch(scaled, balance.battery, current.soc_end_kwh.iloc[-1],
+                               export_limit_kw=balance.export_limit_kw).intervals
         # The identical standing charge cancels in the difference each year.
-        saving = ((current.demand_kwh - current.import_kwh) * rates.import_per_kwh
-                  + current.export_kwh * rates.export_per_kwh).sum()
-        saving *= (1 + costs.escalation_pct / 100) ** (year - 1)
+        buy_factor, sell_factor = costs.price_factors(year)
+        saving = ((current.demand_kwh - current.import_kwh) * rates.import_per_kwh * buy_factor
+                  + current.export_kwh * rates.export_per_kwh * sell_factor).sum()
+        income = (current.export_kwh * rates.positive_export_per_kwh).sum() * sell_factor
         maintenance, replacement = costs.expenses(year, storage)
-        rows.append((year, 0., saving, -maintenance, -replacement))
-    table = pd.DataFrame(rows, columns=["year", "upfront", "bill_saving", "maintenance", "replacements"])
+        rows.append((year, 0., saving, -maintenance, -replacement, income))
+    table = pd.DataFrame(rows, columns=["year", "upfront", "bill_saving", "maintenance", "replacements", "export_income"])
     table["net_cash"] = table[["upfront", "bill_saving", "maintenance", "replacements"]].sum(axis=1)
     table["present_value"] = table.net_cash / (1 + costs.discount_pct / 100) ** table.year
     table["cumulative_cash"] = table.net_cash.cumsum()
     table["cumulative_pv"] = table.present_value.cumsum()
+    table["discounted_export_income"] = table.export_income / (1 + costs.discount_pct / 100) ** table.year
     return Projection(table)

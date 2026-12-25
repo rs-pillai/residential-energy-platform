@@ -106,6 +106,7 @@ def align(demand: EnergySeries, pv: EnergySeries, *, overlap_only: bool = False)
 class Balance:
     intervals: pd.DataFrame
     battery: Battery | None
+    export_limit_kw: float | None = None
 
     @property
     def self_consumption(self) -> float | None:
@@ -126,11 +127,17 @@ class Balance:
 def simulate(demand: EnergySeries, pv: EnergySeries, battery: Battery | None = None,
              *, overlap_only: bool = False) -> Balance:
     """Serve demand first, charge from surplus and discharge only to cover deficits."""
-    return dispatch(align(demand, pv, overlap_only=overlap_only), battery)
+    return dispatch(align(demand, pv, overlap_only=overlap_only), battery,
+                    export_limit_kw=pv.system.export_limit_kw if pv.system else None)
+
+
+def limit_exports(surplus, hours, limit_kw):
+    """Limit net injections after on-site use. Zero is a non-export connection."""
+    return surplus if limit_kw is None else np.minimum(surplus, hours * limit_kw)
 
 
 def dispatch(aligned: pd.DataFrame, battery: Battery | None,
-             opening_kwh: float | None = None) -> Balance:
+             opening_kwh: float | None = None, *, export_limit_kw: float | None = None) -> Balance:
     """Dispatch another reference year with optional carried inventory."""
     f = aligned[["minutes", "demand_kwh", "pv_kwh"]].copy()
     direct = np.minimum(f.demand_kwh, f.pv_kwh)
@@ -138,7 +145,9 @@ def dispatch(aligned: pd.DataFrame, battery: Battery | None,
     surplus = f.pv_kwh - direct
     f["direct_kwh"] = direct
     f["baseline_import_kwh"] = deficit
-    f["baseline_export_kwh"] = surplus
+    durations = f.minutes / 60
+    f["baseline_export_kwh"] = limit_exports(surplus, durations, export_limit_kw)
+    f["baseline_curtailed_kwh"] = surplus - f.baseline_export_kwh
 
     charge, discharge, losses, opening, closing, initial_load = np.zeros((6, len(f)))
     if battery is not None:
@@ -170,11 +179,13 @@ def dispatch(aligned: pd.DataFrame, battery: Battery | None,
             closing[i] = soc
 
     f["charge_kwh"], f["discharge_kwh"] = charge, discharge
-    f["import_kwh"], f["export_kwh"] = deficit - discharge, surplus - charge
+    f["import_kwh"] = deficit - discharge
+    f["export_kwh"] = limit_exports(surplus - charge, durations, export_limit_kw)
+    f["curtailed_kwh"] = surplus - charge - f.export_kwh
     f["loss_kwh"] = losses
     f["soc_start_kwh"], f["soc_end_kwh"] = opening, closing
     f["initial_to_load_kwh"] = initial_load
     if not np.allclose(f.pv_kwh + f.import_kwh + opening,
-                       f.demand_kwh + f.export_kwh + losses + closing, rtol=1e-11, atol=1e-10):
+                       f.demand_kwh + f.export_kwh + f.curtailed_kwh + losses + closing, rtol=1e-11, atol=1e-10):
         raise ArithmeticError("The energy balance failed to close.")
-    return Balance(f, battery)
+    return Balance(f, battery, export_limit_kw)

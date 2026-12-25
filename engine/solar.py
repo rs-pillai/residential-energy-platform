@@ -27,6 +27,8 @@ class PVSystem(Inputs):
     losses_pct: float = Field(ge=0, lt=100)
     efficiency_pct: float = Field(gt=0, le=100)
     gamma_pct_c: float = Field(ge=-1, le=0)
+    # Point-of-connection limit, enforced on surplus after household dispatch.
+    export_limit_kw: float | None = Field(default=None, ge=0, le=1000)
 
 
 Irradiance = Annotated[float, Field(ge=0, le=2000)]

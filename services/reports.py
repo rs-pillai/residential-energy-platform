@@ -8,7 +8,7 @@ import pandas as pd
 
 from engine.balance import Inputs
 from engine.context import RunContext
-from engine.optimisation import Solution
+from engine.optimisation import GOALS, Solution, below_floor, npv_floor
 from services.balance import read_series
 from services.economics import Analysis, analyse
 
@@ -70,10 +70,11 @@ def summary(run: Analysis):
         ratio = getattr(balance, key)
         data[key+"_pct"] = None if ratio is None else 100*ratio
     if run.charges is not None:
-        data.update(run.charges.drop(columns=["import_per_kwh", "export_per_kwh"]).sum().to_dict())
+        data.update(run.charges.drop(columns=["import_per_kwh", "export_per_kwh", "positive_export_per_kwh"]).sum().to_dict())
     if run.projection:
         p = run.projection
-        data.update(npv=p.npv, investment=-p.annual.upfront.iloc[0],
+        data.update(npv=p.npv, npv_without_income=p.npv-p.export_income_pv, export_income_pv=p.export_income_pv,
+                    investment=-p.annual.upfront.iloc[0],
                     simple_payback_year=p.payback(discounted=False),
                     discounted_payback_year=p.payback(discounted=True))
     return data
@@ -104,21 +105,30 @@ def simulation_csv(run: Analysis, context: RunContext) -> str:
 
 
 def rows(solution: Solution):
+    floor = npv_floor(solution.designs, solution.search)
     for i, design in enumerate(solution.designs):
         a, b = design.array, design.storage
         reasons = design.violations(solution.search)
+        if not reasons and below_floor(design, floor):
+            reasons.append("Below NPV floor")
         yield dict(status="Selected" if i == solution.winner else ", ".join(reasons) or "Eligible",
                    pv_kwp=a.kwp if a else 0, battery_kwh=b.kwh if b else 0,
-                   **design.model_dump(exclude={"array", "storage"}),
+                   investment=design.investment, npv=design.npv, npv_without_income=design.npv_without_income,
+                   consumption_pct=design.consumption_pct,
+                   **design.model_dump(exclude={"array", "storage", "investment", "npv"}),
                    inverter_kw=a.inverter_kw if a else 0, pv_price=a.price if a else 0,
                    battery_price=b.price if b else 0, charge_kw=b.charge_kw if b else 0,
                    discharge_kw=b.discharge_kw if b else 0)
 
 
 def optimisation_csv(result: Solution) -> str:
-    common = dict(currency=result.currency, price_year=result.price_year, years=result.years,
+    decision = result.search.decision
+    common = dict(currency=result.currency, min_consumption_pct=decision.min_consumption_pct,
+                  npv_allowance=decision.npv_allowance, best_tariff_npv=result.best("npv").npv,
+                  best_no_income_npv=result.best("npv_without_income").npv_without_income,
+                  price_year=result.price_year, years=result.years,
                   budget=result.search.budget, target_pct=result.search.minimum_pct,
-                  objective="Maximise NPV", solver="HiGHS", options_evaluated=len(result.designs),
+                  objective=GOALS[decision.goal], solver="HiGHS", options_evaluated=len(result.designs),
                   feasible_count=result.feasible_count, pv_offers=len(result.search.arrays),
                   battery_offers=len(result.search.batteries))
     grid = result.search.grid

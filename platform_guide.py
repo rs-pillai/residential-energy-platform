@@ -51,6 +51,9 @@ def guide_content():
               ("Enable storage", "Leave the checkbox off for PV alone. Enter nominal kWh, charge and discharge "
                "limits in AC kW, one-way efficiencies and minimum, maximum and initial charge as percentages "
                "of nominal capacity. Initial charge must be within the limits. Usable capacity excludes reserve."),
+              ("Site export limit", "Set this in Solar Resource. Blank allows unrestricted exports. Zero curtails "
+               "all surplus after household use and charging. A limit in kW applies over each interval. "
+               "The PV chart shows available AC energy before this limit."),
               ("Dispatch order", "PV serves the house first. Surplus charges the battery before export. During "
                "deficits the battery serves the house before grid import. Power limits scale with interval duration. "
                "Two 95% efficiencies give 90.25% round trip. There is no grid charging, battery export or price response."),
@@ -81,7 +84,8 @@ def guide_content():
                "each replacement. Zero cost skips a replacement. Battery costs are excluded with storage off. "
                "Replacement costs apply at cycle ends before the project ends."),
               ("Financial basis", "Choose a price year and 1–50 years of operation. Use a real discount rate and "
-               "real unit-price growth above general inflation. The first year uses the loaded prices. Later years "
+               "real import growth above inflation. Blank export growth follows imports. Zero keeps real export "
+               "rates flat. The first year uses the loaded prices. Later years "
                "repeat that demand and tariff calendar, scale AC generation for annual decline and rerun storage. "
                "The analysis assumes cash purchase, no financing, residual value or tax relief."),
               ("Interpreting returns", "Year zero is negative net investment. Later cash flows equal bill savings "
@@ -142,10 +146,16 @@ def guide_content():
                "5 kWh with 2 kW charging and 3 kW discharging. Omit the power fields to use current limits. "
                "Omit currency signs and thousands separators. Blank lists use current equipment and prices. "
                "List any zero price explicitly. Nonempty lists replace the corresponding choices."),
-              ("Objective and limits", "Run optimisation selects the highest project NPV relative to grid-only "
-               "supply. Set a maximum investment after grant and a minimum first-year share of demand met by PV. "
-               "The search tests every PV size alone and with each battery, plus grid-only supply. "
-               "Ties favour lower investment. A positive target can force a negative NPV."),
+              ("Choosing an objective", "Highest NPV values all exports at your tariff. Highest NPV without export "
+               "income removes positive payments while keeping charges and flows. Lowest investment near best NPV "
+               "selects the cheapest design within your chosen amount of the best tariff NPV. Zero allows only ties."),
+              ("Budget and minimums", "Set maximum upfront cost after grant. Self-sufficiency measures demand "
+               "served. Self-consumption measures available PV used directly or sent to storage. Curtailed energy "
+               "does not count. A positive target excludes grid only and can force a negative NPV."),
+              ("Why the largest size can win", "The last PV step may earn enough export revenue to pay for itself. "
+               "Compare its NPV change with and without export income at the same battery size. The table also "
+               "compares the best system for each assumption. Check connection limits and future export rates. "
+               "When you apply a design, Run analysis uses your active tariff."),
               ("Assumptions", "Only generated sizes or submitted quotes are eligible. Check roof space and hardware compatibility "
                "before entering them. Generation includes inverter clipping. Storage starts at reserve and serves "
                "household deficits from prior PV surplus. Installation, grant, maintenance and replacement "
@@ -154,7 +164,7 @@ def guide_content():
                "systems and one grid-only option. In Equipment quotes, blank lists use current sizes only. The model computes "
                "energy flows and cash flows first. HiGHS selects among those designs. Timing depends on your data, "
                "catalogue and horizon. It does not search between size steps or optimise the operating schedule."),
-              ("Capacity map", "Each cell shows project NPV. Crosses mark designs that fail a limit. A star marks "
+              ("Capacity map", "Each cell shows NPV under the selected price assumption. Crosses mark designs that fail a limit. A star marks "
                "a selected installed system. Grid-only is in the table. Hover to see NPV and status. "
                "If the winner is near a boundary, try wider limits or smaller steps. The best size can change "
                "with the demand profile, power ratings or costs."),

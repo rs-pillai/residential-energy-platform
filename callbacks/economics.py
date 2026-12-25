@@ -11,7 +11,7 @@ TARIFF = ("import_rate", "export_rate", "daily", "currency", "zone", "valid_from
 BAND = ("days", "start", "end", "import_rate", "export_rate")
 COSTS = ("pv_cost", "installation", "battery_cost", "grant", "annual_pv", "annual_battery",
          "degradation_pct", "escalation_pct", "inverter_cost", "inverter_every",
-         "replacement_cost", "battery_every", "price_year", "years", "discount_pct")
+         "replacement_cost", "battery_every", "price_year", "years", "discount_pct", "export_growth_pct")
 BLUE, GREEN = "#185bce", "#087b69"
 SYMBOLS = {"GBP": "£", "EUR": "€", "USD": "$"}
 
@@ -188,10 +188,12 @@ def projection_results(run):
             financial_metric("Simple payback", payback(False)),
             financial_metric("Discounted payback", payback(True)),
         ], className="demand-metrics"),
+        html.P(f"NPV without positive export payments · {symbol}{r.npv-r.export_income_pv:,.2f}. "
+               "This stress test keeps any export charges and the same dispatch.", className="opt-detail"),
         chart("Cumulative cash flow", "Payback is the first year-end that stays non-negative through "
               "the horizon, including replacements.", fig, run.tariff.currency, "timeline"),
         html.Section([html.H2("Annual cash flows"),
-                      html.P("Year 0 is the purchase. Costs are negative. Scroll across for discounted values."),
+                      html.P("Year 0 is the purchase. Export income is already included in bill savings."),
                       grid], className="demand-chart"),
     ]
 

@@ -244,10 +244,10 @@ def test_range_matches_every_individually_priced_system(inputs):
                 battery=dict(minimum=.5, maximum=1.2, step=.6, rate=250, fixed=50))
     inputs["settings"].update(charge_pct=86, discharge_pct=91, min_pct=10, max_pct=95,
                               initial_pct=70, charge_kw=.8, discharge_kw=.6)
-    inputs["system"]["inverter_kw"] = 2.2
+    inputs["system"].update(inverter_kw=2.2, export_limit_kw=.25)
     inputs["plan"].update(daily=20, export_rate=4, bands=[
         dict(days="Weekdays", start="21:45", end="03:10", import_rate=11, export_rate=-2)])
-    inputs["finance"].update(years=4, degradation_pct=1, escalation_pct=3, discount_pct=4,
+    inputs["finance"].update(years=4, degradation_pct=1, export_growth_pct=-5, escalation_pct=3, discount_pct=4,
                              annual_battery=6, grant=150, installation=200, battery_every=2,
                              replacement_cost=200, inverter_every=3, inverter_cost=100)
     inputs.update(budget=1600, target=40, arrays="1.1,760\n1.9,1240\n2.3,1480",
@@ -258,7 +258,8 @@ def test_range_matches_every_individually_priced_system(inputs):
     for candidate, row in zip(result.designs, catalogue.designs, strict=True):
         assert candidate.array == row.array and candidate.storage == row.storage
         for field in ("investment", "npv", "bill", "savings", "generation_kwh",
-                      "import_kwh", "export_kwh", "sufficiency_pct"):
+                      "import_kwh", "export_kwh", "sufficiency_pct", "export_income_pv",
+                      "curtailed_kwh", "npv_without_income", "consumption_pct"):
             assert getattr(candidate, field) == pytest.approx(getattr(row, field), abs=1e-7)
     rows = pd.read_csv(StringIO(optimisation_csv(result)))
     assert len(rows) == 13 and rows.pv_range_step.eq(.8).all()
@@ -317,3 +318,98 @@ def test_batched_dispatch_matches_irregular_chronology_and_opening_stock():
             np.testing.assert_allclose(buys[i], f.import_kwh, atol=1e-10)
             np.testing.assert_allclose(sells[i], f.export_kwh, atol=1e-10)
             assert end[i] == pytest.approx(f.soc_end_kwh.iloc[-1] - size*.1, abs=1e-10)
+
+
+@pytest.fixture
+def exporting(inputs):
+    inputs.update(arrays="1,1000\n2,1400\n3,1800", stores="", settings=None)
+    inputs["plan"]["export_rate"] = 15
+    return inputs
+
+
+@pytest.mark.parametrize("decision,winner", [
+    ({}, 3), (dict(goal="no_income"), 1), (dict(min_consumption_pct=50), 2),
+    (dict(goal="capital", npv_allowance=256.99), 3),
+    (dict(goal="capital", npv_allowance=257), 2),
+    (dict(goal="capital", npv_allowance=514), 1),
+    (dict(goal="capital", npv_allowance=828), 0),
+])
+def test_export_objectives_and_exact_boundaries(exporting, decision, winner):
+    # 4380 solar hours. Each extra kWp adds 657 in revenue at a cost of 400.
+    result = run_search(**exporting, decision=decision)
+    assert [d.npv for d in result.designs] == pytest.approx([0, 314, 571, 828])
+    assert [d.npv_without_income for d in result.designs] == pytest.approx([0, 314, -86, -486])
+    assert result.winner == winner
+    assert result.best("npv_without_income").array.kwp == 1
+    assert result.designs[2].consumption_pct == pytest.approx(50)
+    assert Solution.model_validate_json(result.model_dump_json()) == result
+    with pytest.raises(ValueError):
+        Solution.model_validate(result.model_dump() | dict(winner=(winner+1) % 4))
+
+
+def test_export_limit_curtailment_and_annual_recalculation(exporting):
+    exporting["system"]["export_limit_kw"] = .75
+    exporting["finance"].update(years=2, discount_pct=10, degradation_pct=10,
+                                export_growth_pct=-10, escalation_pct=5)
+    choice = run_search(**exporting).designs[2]
+    # Year two has 1.8 kWh of PV per sunny interval. Still enough to hit 0.75.
+    income = 4380*.75*.15*(1/1.1 + .9/1.1**2)
+    assert choice.export_income_pv == pytest.approx(income)
+    assert choice.npv_without_income == pytest.approx(4380*.3*(1/1.1+1.05/1.1**2)-1400)
+    assert choice.export_kwh == pytest.approx(4380*.75)
+    assert choice.curtailed_kwh == pytest.approx(4380*.25)
+    assert choice.consumption_pct == pytest.approx(50)
+    exporting["system"]["export_limit_kw"] = 0
+    result = run_search(**exporting)
+    assert result.winner == 1
+    assert result.designs[3].curtailed_kwh == pytest.approx(8760)
+    assert result.designs[3].export_kwh == result.designs[3].export_income_pv == 0
+
+
+def test_charging_precedes_half_hour_site_limit(inputs):
+    from engine.balance import Battery, dispatch
+
+    pack = Battery(**inputs["settings"])
+    data = pd.DataFrame(dict(minutes=[30], demand_kwh=[1.], pv_kwh=[3.]))
+    f = dispatch(data, pack, opening_kwh=0, export_limit_kw=1).intervals.iloc[0]
+    assert f.baseline_export_kwh == f.export_kwh == .5
+    assert f.charge_kwh == .5
+    assert f.baseline_curtailed_kwh == 1.5
+    assert f.curtailed_kwh == 1
+    assert f.direct_kwh + f.charge_kwh + f.export_kwh + f.curtailed_kwh == f.pv_kwh
+
+
+def test_stress_keeps_export_charges_even_inside_a_signed_hour(exporting):
+    exporting["plan"].update(export_rate=10, bands=[
+        dict(days="Daily", start="00:00", end="00:30", import_rate=30, export_rate=-10)])
+    d = run_search(**exporting, decision=dict(goal="no_income")).designs[2]
+    assert d.export_income_pv == pytest.approx((4380-365*.5)*.1)
+    assert d.npv_without_income == pytest.approx(314-400-365*.5*.1)
+
+
+@pytest.mark.parametrize("group,key,value", [
+    ("system", "export_limit_kw", -1), ("finance", "export_growth_pct", -21),
+    ("decision", "goal", "bad"), ("decision", "npv_allowance", 1),
+    ("decision", "min_consumption_pct", 101), ("decision", "min_consumption_pct", -1),
+])
+def test_invalid_export_preferences(exporting, group, key, value):
+    exporting.setdefault(group, {})[key] = value
+    with pytest.raises(ValueError):
+        run_search(**exporting)
+
+
+def test_capital_floor_and_no_income_csv_pdf(exporting):
+    from io import BytesIO, StringIO
+    from pypdf import PdfReader
+    from services.reports import optimisation_csv
+    from services.pdf_reports import optimisation_pdf
+
+    result = run_search(**exporting, decision=dict(goal="capital", npv_allowance=257))
+    assert result.feasible_count == 2
+    rows = pd.read_csv(StringIO(optimisation_csv(result)))
+    assert rows.status.tolist() == ["Below NPV floor"]*2 + ["Selected", "Eligible"]
+    assert rows.npv_without_income.tolist() == pytest.approx([0, 314, -86, -486])
+    document = PdfReader(BytesIO(optimisation_pdf(result)))
+    assert "Lowest investment near best NPV" in document.pages[0].extract_text()
+    assert "Best without income" in document.pages[-2].extract_text()
+    assert "257.00" in document.pages[0].extract_text()

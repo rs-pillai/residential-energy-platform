@@ -34,7 +34,7 @@ PARAMETERS = {
     "costs.installation": ("Installation cost", "money"),
     "costs.annual_pv": ("PV maintenance", "money/year"),
     "costs.discount_pct": ("Real discount rate", "%"),
-    "costs.escalation_pct": ("Real unit rate growth", "%/year"),
+    "costs.escalation_pct": ("Real import rate growth", "%/year"),
     "costs.degradation_pct": ("PV output decline", "%/year"),
 }
 
@@ -133,7 +133,7 @@ class Case:
             ac = generate(self.weather, self.pv).intervals.ac_kwh
             solar = EnergySeries(source=self.weather.source, description=self.weather.provenance,
                                  start=self.weather.starts[0], minutes=self.weather.minutes,
-                                 kwh=tuple(ac))
+                                 kwh=tuple(ac), system=self.pv)
         balance = simulate(self.demand, solar, self.battery, overlap_only=self.overlap_only)
         f = balance.intervals
         bill = saving = npv = None

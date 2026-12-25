@@ -4,7 +4,7 @@ import re
 
 from pydantic import ValidationError
 
-from engine.optimisation import ArrayOffer, Search, StoreOffer, optimise
+from engine.optimisation import ArrayOffer, Decision, Search, StoreOffer, optimise
 from engine.sizing import CapacityGrid
 from engine.solar import PVSystem, Weather
 from services.balance import read_series, validate_battery
@@ -75,7 +75,7 @@ def range_search(grid, budget, target, pv, battery):
     )
 
 
-def run_search(arrays, stores, budget, target, load, weather, system, settings, plan, finance, grid=None):
+def run_search(arrays, stores, budget, target, load, weather, system, settings, plan, finance, grid=None, decision=None):
     if not load or not weather:
         raise ValueError("Load Household Demand and matching historical Solar Resource weather first.")
     if not plan or not finance:
@@ -88,6 +88,8 @@ def run_search(arrays, stores, budget, target, load, weather, system, settings, 
         tariff, costs = tariff_from(plan), costs_from(finance)
         search = (range_search(grid, budget, target, pv, battery) if grid is not None else
                   catalogue(arrays, stores, budget, target, pv, battery, costs))
+        if decision is not None:
+            search = search.model_copy(update={"decision": Decision.model_validate(decision)})
         return optimise(demand, resource, pv, battery, tariff, costs, search)
     except ValidationError as exc:
         raise ValueError(explain(exc)) from None

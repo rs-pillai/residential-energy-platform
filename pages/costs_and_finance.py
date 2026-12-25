@@ -31,8 +31,9 @@ inputs = html.Section([
             cost("annual_pv", "PV maintenance", 0, "/yr"),
             cost("annual_battery", "Battery maintenance", 0, "/yr"),
             cost("degradation_pct", "PV output decline", 0, "%/yr"),
-            cost("escalation_pct", "Real unit rate growth", 0, "%/yr"),
-        ], "Rate growth applies to imports and exports above inflation. PV decline scales AC "
+            cost("escalation_pct", "Real import price growth", 0, "%/yr"),
+            field("costs-export_growth_pct", "Real export price growth", "%/yr", placeholder="Same as import"),
+        ], "Leave export growth blank to match import growth. Enter 0 for flat real export prices. PV decline scales AC "
            "generation before battery dispatch. Zero holds each assumption constant."),
         panel("Replacements", [
             cost("inverter_cost", "Inverter cost"), cost("inverter_every", "Replace every", 12, "years"),

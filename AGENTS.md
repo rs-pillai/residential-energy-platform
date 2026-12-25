@@ -103,14 +103,22 @@ at each requested milestone for review. The roadmap is planning guidance.
 
 ## Optimisation and scenario contracts
 
-- Maximise real NPV over explicit equipment combinations under complete
+- Default to maximum real NPV over explicit equipment combinations under complete
   first-year coverage and the established dispatch policy. Include grid-only
   supply and PV alone. Begin storage at reserve. Require explicit free offers.
 - For capacity ranges, test all positive sizes and the upper endpoint, with
   explicit fixed and per-unit prices. Never silently sample an oversized
   range. Verify the full product and baselines. Cross-check batched dispatch
   against the single-system engine, including time-varying prices and inventory.
-  Keep existing version 1 quote scenarios readable alongside version 2 ranges.
+  Keep version 1 quotes and version 2 ranges readable alongside version 3 preferences.
+- Cap AC exports after load and charging, count curtailed energy in the balance
+  and exclude it from on-site use. Apply the limit again after annual decline.
+  Unset export growth inherits import growth. Test positive receipts separately
+  from negative charges, including intervals spanning signed rates.
+- Verify tariff and no-income optima under identical energy and budget limits.
+  For minimum investment, derive the absolute NPV floor from the feasible best
+  before comparing costs. Keep both benchmarks visible. Never penalise capacity
+  or assume a tariff, site limit or household preference implicitly.
 - Keep Pyomo and HiGHS in the engine. Require optimal termination and a direct
   independent feasibility and objective check. Test hand-calculated optima,
   ties, infeasibility, budget, negative NPV, clipping and replacement costs.

@@ -10,19 +10,24 @@ from pydantic import ValidationError
 from callbacks.charts import chart
 from callbacks.economics import message
 from callbacks.solar import FIELDS
-from engine.optimisation import Solution
+from engine.optimisation import GOALS, Solution
 from engine.sizing import CapacityGrid
 from services.economics import explain
 from services.optimisation import offers, run_search
 from services.pdf_reports import optimisation_pdf
 from services.reports import optimisation_csv, rows
 
-CONTROLS = ("opt-arrays", "opt-stores", "opt-budget", "opt-target")
+CONTROLS = ("opt-arrays", "opt-stores", "opt-budget", "opt-target", "opt-goal", "opt-allowance", "opt-consumption")
 MODELS = ("balance-battery", "active-tariff", "active-costs")
 
 
 AXIS_KEYS = ("minimum", "maximum", "step", "rate", "fixed")
 RANGE_CONTROLS = ("opt-mode", *(f"opt-{tech}-{key}" for tech in ("pv", "battery") for key in AXIS_KEYS))
+
+
+def decision_inputs(goal, allowance, minimum):
+    return dict(goal=goal, npv_allowance=allowance if goal == "capital" else 0,
+                min_consumption_pct=minimum)
 
 
 def grid_from_form(mode, values, battery):
@@ -67,9 +72,11 @@ def capacity_map(solution, data):
     """One cell per installed design, including exclusions. Grid-only is the baseline."""
     pv = [str(a.kwp) for a in solution.search.arrays]
     stores = ["0", *[str(b.kwh) for b in solution.search.batteries]]
+    stress = solution.search.decision.goal == "no_income"
+    field = "npv_without_income" if stress else "npv"
     matrix = [data[1+i::len(stores)] for i in range(len(stores))]
     fig = go.Figure(go.Heatmap(
-        x=pv, y=stores, z=[[row["npv"] for row in group] for group in matrix],
+        x=pv, y=stores, z=[[row[field] for row in group] for group in matrix],
         text=[[row["status"] for row in group] for group in matrix],
         colorscale=[[0, "#bd4938"], [.5, "#f0f4fa"], [1, "#007664"]], zmid=0,
         colorbar=dict(title=solution.currency, thickness=11),
@@ -83,13 +90,58 @@ def capacity_map(solution, data):
                             color=color, line=dict(width=1 if selected else 0, color="#233249")),
                             hoverinfo="skip", showlegend=False)
     note = ("Star = selected system." if solution.winner else "Grid-only supply wins at zero NPV.")
-    plot = chart("NPV by system size", note + " Crosses mark excluded designs. "
+    title = "NPV without export income by system size" if stress else "NPV by system size"
+    plot = chart(title, note + " Crosses mark excluded designs. "
                  "Zero storage means PV alone. Grid-only supply is shown in the table.",
                  fig, "Battery (kWh)", "timeline")
     fig.update_layout(hovermode="closest")
     fig.update_xaxes(type="category", title="PV capacity (kWp)")
     fig.update_yaxes(type="category")
     return plot
+
+
+def export_analysis(solution):
+    pick = solution.designs[solution.winner]
+    standard = solution.best("npv")
+    stress = solution.best("npv_without_income")
+    currency = solution.currency
+
+    def size(d):
+        if not d.array:
+            return "Grid only"
+        return f"{d.array.kwp:g} kWp + {d.storage.kwh:g} kWh" if d.storage else f"{d.array.kwp:g} kWp PV only"
+
+    table = html.Table([
+        html.Thead(html.Tr([html.Th(k) for k in ("Comparison", "System", "Investment", "Tariff NPV", "No income NPV")])),
+        html.Tbody([html.Tr([html.Th(label), html.Td(size(d)), html.Td(f"{d.investment:,.2f}"),
+                            html.Td(f"{d.npv:,.2f}"), html.Td(f"{d.npv_without_income:,.2f}")])
+                    for label, d in (("Selected", pick), ("Best tariff NPV", standard),
+                                     ("Best without income", stress))]),
+    ], className="balance-table")
+    notes = [html.P(f"Discounted export income contributes {currency} {pick.export_income_pv:,.2f} "
+                    "to the selected system. The stress test removes positive export payments for the full "
+                    "project, keeping export charges and dispatch unchanged.")]
+    if pick.array:
+        share = "undefined" if pick.consumption_pct is None else f"{pick.consumption_pct:.1f}%"
+        notes.append(html.P(f"Year 1 · {share} on-site use · {pick.export_kwh:,.1f} kWh exported · "
+                            f"{pick.curtailed_kwh:,.1f} kWh curtailed."))
+    if solution.search.decision.goal == "capital":
+        floor = standard.npv - solution.search.decision.npv_allowance
+        notes.append(html.P(f"Minimum tariff NPV for the investment comparison · {currency} {floor:,.2f}. "
+                            "Both benchmarks use your budget and targets before applying this minimum."))
+    if pick.npv >= 0 and pick.npv_without_income < -1e-7:
+        notes.append(html.P("Without positive export payments this system has a negative NPV.",
+                            className="finance-warning"))
+    previous = solution.smaller_pv()
+    if previous:
+        caveat = " The smaller system fails a budget or energy limit." if previous.violations(solution.search) else ""
+        notes.append(html.P(f"Compared with {previous.array.kwp:g} kWp at the same storage size, "
+                            f"the last PV step changes investment by {currency} {pick.investment-previous.investment:+,.2f}, "
+                            f"tariff NPV by {currency} {pick.npv-previous.npv:+,.2f} and NPV without export income "
+                            f"by {currency} {pick.npv_without_income-previous.npv_without_income:+,.2f}.{caveat}"))
+    return html.Section([html.H2(f"How much do exports matter? ({currency})"),
+                         html.P("Scroll across to see investment and both NPVs.", className="opt-scroll-hint"),
+                         html.Div(table, className="bill-scroll"), *notes], className="demand-chart opt-evidence")
 
 
 def render(solution):
@@ -99,9 +151,15 @@ def render(solution):
     def amount(v):
         return f"{currency} {v:,.2f}"
 
-    others = [r["npv"] for r in data if r["status"] == "Eligible"]
-    comparison = (f"NPV advantage over the next feasible option · {amount(max(0., pick['npv'] - max(others)))}"
-                  if others else "Only one option met both criteria.")
+    decision = solution.search.decision
+    score = "npv_without_income" if decision.goal == "no_income" else "npv"
+    others = [r[score] for r in data if r["status"] == "Eligible"]
+    comparison = (f"Lead on selected objective · {amount(max(0., pick[score] - max(others)))}"
+                  if others else "Only one option meets the limits.")
+    if decision.goal == "capital":
+        best = solution.best("npv")
+        comparison = (f"Upfront saving vs maximum NPV · {amount(best.investment-pick['investment'])} · "
+                      f"NPV given up {amount(best.npv-pick['npv'])} of {amount(decision.npv_allowance)} allowed")
     detail = (f"Inverter {pick['inverter_kw']:g} kW · Battery charge {pick['charge_kw']:g} kW · "
               f"Discharge {pick['discharge_kw']:g} kW" if pick["pv_kwp"]
               else "Grid supply has no equipment to apply. Your active system is unchanged.")
@@ -119,13 +177,14 @@ def render(solution):
                             hovertemplate="%{text}<br>Capex %{x:,.2f}<br>NPV %{y:,.2f}<extra></extra>")
     fig.update_xaxes(title=f"Net investment ({currency})")
     headings = {"pv_kwp": "PV (kWp)", "battery_kwh": "Battery (kWh)", "sufficiency_pct": "Self-sufficiency (%)",
-                "npv": "NPV", "bill": "Year 1 bill", "savings": "Year 1 savings"}
+                "npv_without_income": "NPV without income", "consumption_pct": "Self-consumption (%)",
+                "export_income_pv": "Discounted export income", "npv": "Tariff NPV", "bill": "Year 1 bill", "savings": "Year 1 savings"}
     grid = dag.AgGrid(rowData=sorted(data, key=lambda r: (r["status"] != "Selected", -r["npv"])),
-                      columnDefs=[{"field": "status", "width": 144, "pinned": "left"}] + [
+                      columnDefs=[{"field": "status", "width": 160, "wrapText": True, "autoHeight": True, "pinned": "left"}] + [
                           dict(field=k, headerName=headings.get(k, k.replace("_", " ").replace("kwh", "kWh")
                                                               .replace("kw", "kW").capitalize()),
                                width=184, type="rightAligned",
-                               valueFormatter={"function": "d3.format(',.6~g')(params.value)"})
+                               valueFormatter={"function": "params.value == null ? '—' : d3.format(',.6~g')(params.value)"})
                           for k in data[0] if k != "status"],
                       defaultColDef={"sortable": True, "resizable": True},
                       style={"width": "100%", "height": min(420, 85+43*len(data))})
@@ -139,7 +198,7 @@ def render(solution):
             boundary.append("battery")
     return [
         message(f"{name} · Verified optimum across {len(data)} options · "
-                f"{solution.years} years in {solution.price_year} prices"),
+                f"{GOALS[decision.goal]} · {solution.years} years in {solution.price_year} prices"),
         html.P(f"{len(solution.search.arrays)} PV {label} × "
                f"({len(solution.search.batteries)} battery {label} + PV alone) + grid only. "
                f"{solution.feasible_count} feasible, {len(data)-solution.feasible_count} excluded. "
@@ -147,16 +206,17 @@ def render(solution):
                   f"and {solution.context.demand_kwh:,.2f} kWh of demand in year one."
                   if solution.context else ""), className="opt-detail"),
         html.P("The winner reaches the " + " and ".join(boundary) + " upper limit. "
-               "Consider a wider range if the site allows it.", className="finance-warning") if boundary else None,
+               "Check the last step and export assumptions below before widening the range.", className="finance-warning") if boundary else None,
         html.P(detail + " · " + comparison, className="opt-detail"),
-        html.P("The target forces a negative NPV. Compare with grid-only supply before investing.",
-               className="finance-warning") if pick["npv"] < 0 else None,
+        html.P("The selected objective is negative. Compare with grid-only supply before investing.",
+               className="finance-warning") if pick[score] < -1e-7 else None,
         html.Div([html.Div([html.Span(label), html.Strong(value)]) for label, value in (
-            ("Net present value", amount(pick["npv"])), ("Investment", amount(pick["investment"])),
+            ("Tariff NPV", amount(pick["npv"])), ("Investment", amount(pick["investment"])),
             ("Year 1 savings", amount(pick["savings"])), ("Self-sufficiency", f"{pick['sufficiency_pct']:.2f}%"),
         )], className="demand-metrics"),
+        export_analysis(solution),
         capacity_map(solution, data) if grid_mode else None,
-        chart("Investment and return", "Each point represents an installed system or grid-only supply.",
+        chart("Investment and tariff NPV", "Each point represents an installed system or grid-only supply.",
               fig, f"NPV ({currency})", "timeline"),
         html.Section([html.H2("All options"), html.P(f"Year 1 energy and bills · Prices in {currency}. "
                      "Scroll across for equipment details. Zero PV means grid-only supply."), grid],
@@ -165,6 +225,24 @@ def render(solution):
 
 
 def register_callbacks(app):
+    @app.callback(Output("opt-allowance-wrap", "hidden"), Output("opt-goal-help", "children"),
+                  Output("opt-site-info", "children"), Input("opt-goal", "value"),
+                  Input("solar-export_limit_kw", "value"), Input("active-costs", "data"))
+    def goal_help(goal, limit, costs):
+        help_text = {
+            "npv": "Maximise lifetime value at your tariff. Profitable exports can favour the largest PV size.",
+            "no_income": "Choose the system with the best NPV if positive export payments disappear. "
+                         "Exports remain possible. The results also show returns at your entered tariff.",
+            "capital": "Choose the lowest upfront cost within your allowed reduction from the best tariff "
+                       "NPV. Enter the amount in the tariff currency. Zero allows only tied designs.",
+        }
+        site = "Unlimited" if limit is None else f"{limit:g} kW"
+        rate = (costs or {}).get("export_growth_pct")
+        growth = "matches imports" if rate is None else f"{rate:g}% per year"
+        return goal != "capital", help_text.get(goal), [
+            dcc.Link(f"Site export · {site}", href="/solar-resource"), html.Br(),
+            dcc.Link(f"Export price growth · {growth}", href="/costs-and-finance")]
+
     @app.callback(Output("opt-preview", "children"), Output("opt-ranges", "hidden"),
                   Output("opt-quotes", "hidden"), Output("opt-battery-range", "hidden"),
                   Output("opt-no-battery", "hidden"), Output("opt-pv-detail", "children"),
@@ -224,13 +302,13 @@ def register_callbacks(app):
                   State("balance-demand", "data"), State("solar-weather", "data"),
                   *[State(k, "data") for k in MODELS], *[State("solar-"+k, "value") for k in FIELDS],
                   prevent_initial_call=True, running=[(Output("opt-run", "disabled"), True, False)])
-    def run(_, revision, arrays, stores, budget, target, mode, *values):
+    def run(_, revision, arrays, stores, budget, target, goal, allowance, minimum, mode, *values):
         n = len(RANGE_CONTROLS)-1
         demand, weather, battery, plan, costs, *pv = values[n:]
         try:
             grid = grid_from_form(mode, values[:n], battery)
             solution = run_search(arrays, stores, budget, target, demand, weather, dict(zip(FIELDS, pv)),
-                                  battery, plan, costs, grid)
+                                  battery, plan, costs, grid, decision_inputs(goal, allowance, minimum))
             data = solution.model_dump_json()
         except (ValueError, ArithmeticError, RuntimeError) as exc:
             data = {"error": str(exc)}
