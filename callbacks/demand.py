@@ -1,10 +1,12 @@
 """Dash adapters and Plotly presentation for validated household demand."""
 
+from calendar import month_abbr
+
 import plotly.graph_objects as go
 from dash import Input, Output, dcc, html
 
-from engine.demand import DemandProfile
-from services.demand import DemandError, load_upload
+from engine.demand import DemandProfile, SeasonalDemand
+from services.demand import DemandError, load_upload, seasonal_demand
 
 
 def chart(title, caption, trace, unit, *, timeline=False):
@@ -50,28 +52,46 @@ def load_chart(profile):
                  trace, "Power (kW)", timeline=True)
 
 
-def breakdowns(profile):
-    daily = profile.daily_kwh
-    daily_chart = chart(
-        "Daily energy", "UTC calendar days, including any partial days.",
-        go.Bar(x=[str(d) for d in daily.index], y=daily.to_list(), marker_color="#3979df",
-               hovertemplate="%{x}<br>%{y:.5~g} kWh<extra></extra>"),
-        "Energy (kWh)",
+def breakdowns(profile: SeasonalDemand):
+    labels = [f"{h:02d}:00" for h in profile.energy_by_hour.index]
+    average = chart(
+        "Average demand by hour", "Mean power over the time observed in each UTC hour.",
+        go.Bar(x=labels, y=profile.mean_by_hour_kw.to_list(), marker_color="#3979df",
+               customdata=profile.hours_observed.to_list(),
+               hovertemplate="%{x} UTC<br>%{y:.4~g} kW<br>%{customdata:.4~g} h observed<extra></extra>"),
+        "Mean power (kW)",
     )
-    by_hour = profile.hour_shares
-    if by_hour is None:
-        return [daily_chart, html.Section([
+    shares = profile.hour_shares
+    if shares is None:
+        share_chart = html.Section([
             html.H2("Energy by hour"),
-            html.P("The total is zero, so normalised energy shares are undefined."),
-        ], className="demand-chart")]
-    share_chart = chart(
-        "Energy by hour", "Share of total energy by hour of day in UTC. Only observed hours are shown.",
-        go.Bar(x=[f"{h:02d}:00" for h in by_hour.index],
-               y=(by_hour * 100).to_list(), marker_color="#10967b",
-               hovertemplate="%{x} UTC<br>%{y:.3f}%<extra></extra>"),
-        "Share (%)",
-    )
-    return [daily_chart, share_chart]
+            html.P("Selected demand is zero, so normalised energy shares are undefined."),
+        ], className="demand-chart")
+    else:
+        share_chart = chart(
+            "Energy by hour", "Each UTC hour’s share of the selected months’ total energy.",
+            go.Bar(x=labels, y=(shares * 100).to_list(), marker_color="#10967b",
+                   hovertemplate="%{x} UTC<br>%{y:.3f}%<extra></extra>"),
+            "Share (%)",
+        )
+    return html.Div([average, share_chart], className="demand-breakdowns")
+
+
+def filter_season(data, season, summer, winter):
+    try:
+        months, profile = seasonal_demand(data, season, summer, winter)
+    except DemandError as exc:
+        return html.Div(str(exc), className="validation invalid", role="alert"), []
+    selection = season
+    if season != "All months":
+        selection += " · " + ", ".join(month_abbr[m] for m in sorted(months))
+    if profile is None:
+        return f"{selection} · Upload a valid CSV to view these charts.", []
+    days = len(profile.daily_kwh)
+    if not days:
+        return f"{selection} · No readings in these months. Edit months or choose another season.", []
+    summary = f"{selection} · {days:,} UTC {'day' if days == 1 else 'days'} · {profile.daily_kwh.sum():,.6g} kWh"
+    return summary, breakdowns(profile)
 
 
 def metric(label, value, unit):
@@ -93,30 +113,37 @@ def results(profile: DemandProfile):
             metric("Interval", str(profile.interval_minutes), "min"),
         ], className="demand-metrics"),
         load_chart(profile),
-        html.Div(breakdowns(profile), className="demand-breakdowns"),
     ]
 
 
 def analyse(contents, filename, zone, step):
     if contents is None:
-        return "", []
+        return "", [], None
     try:
         profile = load_upload(contents, filename, zone, None if step == "auto" else step)
     except DemandError as exc:
         return filename if isinstance(filename, str) else "Invalid file", html.Div(
             [html.Strong("Check your upload"), html.Span(str(exc))],
             role="alert", className="validation invalid",
-        )
-    return filename, results(profile)
+        ), None
+    return filename, results(profile), profile.hourly.model_dump_json()
 
 
 def register_callbacks(app):
     app.callback(
         Output("demand-filename", "children"), Output("demand-output", "children"),
+        Output("demand-hourly", "data"),
         Input("demand-file", "contents"), Input("demand-file", "filename"),
         Input("demand-zone", "value"), Input("demand-step", "value"),
         prevent_initial_call=True,
     )(analyse)
+
+    # Changing a season only needs the hourly buckets, never the original CSV.
+    app.callback(
+        Output("season-summary", "children"), Output("season-charts", "children"),
+        Input("demand-hourly", "data"), Input("demand-season", "value"),
+        Input("summer-months", "value"), Input("winter-months", "value"),
+    )(filter_season)
 
     @app.callback(
         Output("demand-file", "contents"), Output("demand-file", "filename"),

@@ -9,7 +9,7 @@ from datetime import datetime
 
 from pydantic import ValidationError
 
-from engine.demand import DemandProfile, ImportSettings, Reading
+from engine.demand import DemandProfile, HourlyDemand, ImportSettings, Reading
 
 MAX_BYTES = 8 * 1024 * 1024
 MAX_ROWS = 110_000
@@ -92,3 +92,24 @@ def load_upload(contents: str, filename: str, zone: str, minutes: int | None) ->
     except (binascii.Error, ValueError):
         raise DemandError("The upload is corrupted. Select the CSV again.") from None
     return parse_csv(data, settings)
+
+
+def seasonal_demand(data, season, summer, winter):
+    """Validate browser controls and apply them to the uploaded hourly summary."""
+    if season not in ("All months", "Summer", "Winter"):
+        raise DemandError("Choose All months, Summer or Winter.")
+    for group in (summer, winter):
+        if not isinstance(group, list) or any(type(m) is not int or not 1 <= m <= 12 for m in group):
+            raise DemandError("Select valid calendar months.")
+    if set(summer).intersection(winter):
+        raise DemandError("A month can only belong to one season. Remove overlapping months in Edit months.")
+    months = {"All months": list(range(1, 13)), "Summer": summer, "Winter": winter}[season]
+    if not months:
+        raise DemandError(f"Select at least one {season.lower()} month in Edit months.")
+    if data is None:
+        return months, None
+    try:
+        hourly = HourlyDemand.model_validate_json(data)
+    except ValidationError:
+        raise DemandError("The hourly data is invalid. Please upload the file again.") from None
+    return months, hourly.for_months(months)

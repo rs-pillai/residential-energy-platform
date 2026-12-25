@@ -85,3 +85,52 @@ def test_settings_reject_invalid_values(settings):
 def test_schema_rejects_invalid_profiles(unit, values, minutes):
     with pytest.raises(ValidationError):
         profile(unit, values, minutes)
+
+
+def test_season_split_uses_actual_minutes_at_month_boundary():
+    start = datetime(2024, 5, 31, 23, 45)
+    upload = DemandProfile(unit="kW", readings=(
+        Reading(start=start, demand=2),
+        Reading(start=start + timedelta(minutes=30), demand=4),
+    ))
+    may = upload.hourly.for_months([5])
+    june = upload.hourly.for_months([6])
+    assert may.mean_by_hour_kw.to_dict() == {23: 2}
+    assert june.mean_by_hour_kw.to_dict() == pytest.approx({0: 2.5 / 0.75})
+    assert june.hours_observed[0] == 0.75
+    assert may.daily_kwh.sum() == 0.5
+    assert june.daily_kwh.sum() == 2.5
+    assert may.daily_kwh.sum() + june.daily_kwh.sum() == upload.total_kwh
+    assert june.hour_shares.sum() == pytest.approx(1)
+
+
+def test_winter_across_years_and_partial_hours():
+    start = datetime(2024, 12, 31, 0, 30)
+    upload = DemandProfile(
+        unit="kWh",
+        readings=tuple(Reading(start=start + timedelta(hours=i), demand=v)
+                       for i, v in enumerate([1] * 24 + [3])),
+    )
+    winter = upload.hourly.for_months([12, 1, 2])
+    assert winter.daily_kwh.to_list() == [23.5, 3.5]
+    assert winter.mean_by_hour_kw[0] == pytest.approx(2.5 / 1.5)
+    assert winter.hour_shares[0] == pytest.approx(2.5 / 27)
+    assert upload.hourly.for_months([6]).daily_kwh.empty
+
+
+def test_single_hour_coverage_and_zero_energy():
+    p = profile("kW", [2, 6], minutes=5)
+    data = p.hourly.for_months([2])
+    assert data.hours_observed[23] == pytest.approx(10 / 60)
+    assert data.mean_by_hour_kw[23] == pytest.approx(4)
+    zero = profile("kW", [0, 0], minutes=5).hourly.for_months([2])
+    assert zero.mean_by_hour_kw[23] == 0
+    assert zero.hour_shares is None
+
+
+def test_all_months_preserve_daily_totals_and_hourly_shares():
+    upload = profile("kWh", [1, 2, 3] * 1000, minutes=7)
+    data = upload.hourly.for_months(list(range(1, 13)))
+    np.testing.assert_allclose(data.hour_shares, upload.hour_shares, rtol=1e-12)
+    np.testing.assert_allclose(data.daily_kwh, upload.daily_kwh, rtol=1e-12)
+    assert (data.mean_by_hour_kw * data.hours_observed).sum() == pytest.approx(upload.total_kwh)

@@ -1,5 +1,7 @@
 """Household demand controls. The upload itself lives only on this page."""
 
+from calendar import month_abbr
+
 import dash
 from dash import dcc, html
 
@@ -53,6 +55,34 @@ instructions = html.Div([
            "Keep a fixed interval, with no gaps, duplicates or negative values."),
 ], className="csv-format")
 
+
+def month_choices(season, defaults):
+    return html.Fieldset([
+        html.Legend(season),
+        dcc.Checklist(
+            options=[{"label": month_abbr[m], "value": m} for m in range(1, 13)],
+            value=defaults, id=f"{season.lower()}-months", className="month-choices",
+        ),
+    ], className=f"months {season.lower()}")
+
+
+season_controls = html.Section([
+    html.Div([
+        html.H2("Seasonal profiles"),
+        dcc.RadioItems(["All months", "Summer", "Winter"], "All months",
+                       id="demand-season", className="season-toggle"),
+    ], className="season-heading"),
+    html.P("Filter the charts below by UTC calendar month. The load profile and file totals stay unchanged."),
+    html.Details([
+        html.Summary("Edit months"),
+        html.P("Select months for each season. Leave other months unselected to include them only in All months."),
+        month_choices("Summer", [6, 7, 8]),
+        month_choices("Winter", [12, 1, 2]),
+    ]),
+    html.Div(id="season-summary", role="status"),
+], className="season-controls")
+
+
 layout = html.Section([
     html.Div([
         html.Div([
@@ -75,4 +105,7 @@ layout = html.Section([
         html.Div(id="demand-output", **{"aria-live": "polite"}),
         type="circle", color="#185bce", delay_show=200,
     ),
+    dcc.Store(id="demand-hourly", storage_type="memory"),
+    season_controls,
+    dcc.Loading(html.Div(id="season-charts"), type="circle", color="#185bce", delay_show=200),
 ], className="demand-page")

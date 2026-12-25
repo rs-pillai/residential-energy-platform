@@ -76,7 +76,12 @@ The app cannot infer the physical meaning of a mislabeled column.
 5. Check the validated row count, UTC coverage and units. Hover for interval
    demand and its share of energy. Drag to zoom, adjust the slider, or
    double-click to restore the view. Zoom affects only the selected chart.
-   The summary and breakdowns use the entire upload.
+   The file summary and load profile always use the entire upload.
+6. Under **Seasonal profiles**, switch between **All months**, **Summer**
+   (June–August) and **Winter** (December–February). **Edit months** lets
+   you select any non-overlapping sets, including months across New Year.
+   Unassigned months remain in **All months**. Your choices apply immediately
+   and reset when you leave or refresh the page.
 
 The browser sends the file to the local Dash server for in-memory processing.
 The app does not save uploads to disk or Git. **Clear file**, navigating away
@@ -91,11 +96,21 @@ The normalised shape is `w_i = E_i / sum(E)`. Its weights sum to one and
 `w_i × sum(E)` reconstructs the original interval energy. All-zero files
 have valid absolute quantities and undefined energy shares.
 
-Daily totals use UTC calendar days, including partial days. Intervals crossing
-an hour or midnight are split by elapsed minutes, assuming constant power
-within each interval. The hourly chart sums energy for each observed UTC
-hour of day across the file and divides by the full file total. Missing coverage
-at the edges may affect these shares. No annual extrapolation is performed.
+### Reading the seasonal charts
+
+The filter pools the selected UTC calendar months across every year in the
+file. Intervals crossing an hour, midnight or a month boundary are split by
+elapsed minutes before filtering, assuming constant power within each interval.
+Only observed periods contribute. No annual extrapolation is performed.
+
+| Chart | Calculation for the selected months |
+| --- | --- |
+| Average demand by hour (kW) | Energy in each UTC hour of day divided by the total time observed in that hour. A 15-minute fragment contributes 0.25 hours to the denominator. |
+| Energy by hour (%) | Energy in each UTC hour of day divided by total selected energy, multiplied by 100. Shares sum to 100% unless total consumption is zero, when they are undefined. |
+
+The summary reports the selected energy and count of observed dates, including
+partial dates. A month with no observations contributes no days. The page keeps
+hourly totals in memory so changing months does not reparse the CSV.
 
 The engine also works from a notebook in the project root. For a local,
 half-hourly file with offset-free UK timestamps, use the following.
@@ -108,6 +123,8 @@ from services.demand import parse_csv
 settings = ImportSettings(naive_zone="Europe/London", expected_minutes=30)
 profile = parse_csv(Path("data/household.csv").read_bytes(), settings)
 print(profile.total_kwh, profile.peak_kw, profile.daily_kwh)
+winter = profile.hourly.for_months([12, 1, 2])
+print(winter.mean_by_hour_kw, winter.hour_shares, winter.daily_kwh)
 ```
 
 ## How a page opens

@@ -1,12 +1,13 @@
 """Validated, fixed-interval household demand. All calculations use UTC."""
 
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from functools import cached_property
 from typing import Annotated, Literal, Self
 
 import numpy as np
 import pandas as pd
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
 
 class Schema(BaseModel):
@@ -21,6 +22,61 @@ class ImportSettings(Schema):
 class Reading(Schema):
     start: datetime
     demand: Annotated[float, Field(ge=0)]
+
+
+@dataclass(frozen=True)
+class SeasonalDemand:
+    daily_kwh: pd.Series
+    energy_by_hour: pd.Series
+    hours_observed: pd.Series
+
+    @property
+    def mean_by_hour_kw(self) -> pd.Series:
+        return self.energy_by_hour / self.hours_observed
+
+    @property
+    def hour_shares(self) -> pd.Series | None:
+        total = self.energy_by_hour.sum()
+        return self.energy_by_hour / total if total else None
+
+
+class HourlyDemand(Schema):
+    """Compact, contiguous UTC buckets, including any partial first and last hours."""
+
+    start: AwareDatetime
+    end: AwareDatetime
+    kwh: tuple[Annotated[float, Field(ge=0)], ...] = Field(min_length=1, max_length=110_001)
+
+    @model_validator(mode="after")
+    def check_coverage(self) -> Self:
+        for instant in (self.start, self.end):
+            if instant.utcoffset() != timedelta(0) or instant.second or instant.microsecond:
+                raise ValueError("Expected UTC timestamps on whole minutes.")
+        first = self.start.replace(minute=0)
+        bucket_count = (self.end - first + timedelta(minutes=59)) // timedelta(hours=1)
+        if self.end <= self.start or bucket_count != len(self.kwh):
+            raise ValueError("Hourly energy must match the covered time range.")
+        return self
+
+    def for_months(self, months: list[int]) -> SeasonalDemand:
+        """Pool matching calendar months across years after splitting at UTC boundaries."""
+        if not months or any(type(m) is not int or not 1 <= m <= 12 for m in months):
+            raise ValueError("Choose one or more calendar months.")
+        index = pd.date_range(self.start.replace(minute=0), periods=len(self.kwh), freq="h")
+        energy = pd.Series(self.kwh, index=index)
+        # All interior buckets are complete because upload validation rejects gaps.
+        minutes = pd.Series(60, index=index)
+        minutes.iloc[0] -= self.start.minute
+        if self.end.minute:
+            minutes.iloc[-1] -= 60 - self.end.minute
+        selected = index.month.isin(months)
+        energy = energy[selected]
+        hours = energy.index.hour
+        return SeasonalDemand(
+            daily_kwh=energy.groupby(energy.index.date).sum(),
+            energy_by_hour=energy.groupby(hours).sum(),
+            hours_observed=minutes[selected].groupby(hours).sum() / 60,
+        )
 
 
 class DemandProfile(Schema):
@@ -135,6 +191,14 @@ class DemandProfile(Schema):
             index=hours[crosses] + pd.Timedelta(hours=1),
         )
         return pd.concat([buckets, remainder]).groupby(level=0).sum()
+
+    @property
+    def hourly(self) -> HourlyDemand:
+        return HourlyDemand(
+            start=self.starts_utc[0].to_pydatetime(),
+            end=self.end_utc.to_pydatetime(),
+            kwh=tuple(self.hourly_kwh),
+        )
 
     @property
     def daily_kwh(self) -> pd.Series:

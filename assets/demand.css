@@ -84,3 +84,40 @@
   .inputs .card p { padding: 0 0 6px; }
   .timeline { height: 280px; }
 }
+
+.season-controls {
+  margin-top: 18px; padding: clamp(18px, 2vw, 28px);
+  background: white; border: 1px solid var(--line); border-radius: 15px;
+}
+.season-heading { display: flex; justify-content: space-between; align-items: center; gap: 14px; }
+.season-heading h2 { font-size: 19px; }
+.season-toggle, .month-choices { display: grid; gap: 5px; }
+.season-toggle { grid-template-columns: auto 1fr 1fr; background: #edf2fa; border-radius: 10px; padding: 4px; }
+.season-controls label {
+  display: flex; justify-content: center; align-items: center; position: relative;
+  padding: 8px 14px; font-size: 14px; border-radius: 7px;
+  font-weight: 560; color: #465c7a; cursor: pointer;
+}
+.season-controls input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.season-controls label:has(input:focus-visible) { outline: 3px solid #4487e8; outline-offset: 2px; }
+.season-controls label:hover { background: #e1ebfb; }
+.season-controls #demand-season label:has(input:checked) { background: var(--blue); color: white; }
+.season-controls p { font-size: 14px; margin-top: 10px; }
+.season-controls details { margin: 14px 0; }
+.season-controls summary { width: fit-content; color: var(--blue); font-size: 14px; font-weight: 600; cursor: pointer; }
+.months { border: 0; margin: 14px 0 0; padding: 0; min-width: 0; }
+.months legend { padding: 0; font-weight: 600; font-size: 14px; margin-bottom: 7px; }
+.month-choices { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+.month-choices label { border: 1px solid var(--line); padding: 8px 0; }
+.summer label:has(input:checked) { background: #fff1ce; border-color: #ecb64d; color: #874600; }
+.winter label:has(input:checked) { background: #e3f0ff; border-color: #8bbdfb; color: #1557a9; }
+#season-summary { border-top: 1px solid var(--line); padding-top: 14px; font-size: 14px; font-weight: 560; }
+#season-summary .validation { margin: 0; }
+@media (max-width: 1080px) {
+  .month-choices { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+}
+@media (max-width: 700px) {
+  .season-heading { align-items: stretch; flex-direction: column; }
+  .season-toggle label { padding: 9px 6px; font-size: 13px; }
+  .month-choices { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
