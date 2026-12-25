@@ -2,7 +2,7 @@
 
 ## Current scope
 
-Phase 3 adds Solar Resource and PV generation to Household Demand. Keep planned features
+Phase 4 covers household energy balance and optional battery dispatch. Keep planned features
 labelled **Not implemented** until they work end to end. Never use invented
 financial metrics, time series or simulation results in the interface. Stop
 at each requested milestone for review. The roadmap is planning guidance.
@@ -55,7 +55,22 @@ at each requested milestone for review. The roadmap is planning guidance.
   temperature effects, orientation, losses, clipping, energy closure, changes
   of year, bad files and provider failures. Use offline provider fixtures.
 - Keep browser data transient. Clear previous results when the site or source
-  changes. Keep demand matching and battery dispatch outside this phase.
+  changes. Publish only validated interval energy and metadata for simulation.
+
+## Energy balance contract
+
+- Keep the AC balance and battery controller in `engine/balance.py`. Convert
+  validated demand and solar inputs in `services/balance.py`. Keep the web
+  state transient in per-tab memory. Clear stale profiles on invalid replacement.
+- Use the full demand period unless the user opts into partial coverage.
+  Split intervals at both sets of UTC boundaries. Preserve energy over the
+  selected period. Reject disjoint periods and synthetic PVGIS calendars.
+- Compare against PV alone for identical dates. Count charge and discharge at
+  the AC bus, inventory inside storage and conversion losses only once. Track
+  opening stock separately from current-period PV. Report final inventory.
+- Test interval energy closure, the baseline, efficiencies, power limits,
+  reserve boundaries, leap years, invalid settings, cleared inputs and CSV
+  exports. Leave economics for Phase 5.
 
 ## Modelling conventions
 
@@ -98,7 +113,7 @@ at each requested milestone for review. The roadmap is planning guidance.
 3. **Solar Resource and PV generation** — weather inputs, fixed-tilt PV,
    inverter limits, interval exports and interactive plots. Stop for review.
 4. **Energy balance** — validate demand alignment and grid exchange against small
-   reference cases, then introduce battery dispatch and losses.
+   reference cases, then introduce battery dispatch and losses. Stop for review.
 5. **Economics** — introduce tariffs and baseline bills, then costs and discounted
    cash flows. Expose verified results with Plotly and Dash AG Grid.
 6. **Reproducible scenarios** — save versioned inputs, run metadata and results.

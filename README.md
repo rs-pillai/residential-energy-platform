@@ -2,10 +2,10 @@
 
 A Python and Plotly Dash workspace for residential techno-economic modelling.
 
-**Phase 3 adds Solar Resource and PV generation.** Household Demand and Solar
-Resource operate independently. All ten pages open. Energy balance, storage,
-tariffs, financial modelling,
-simulation, sensitivity, optimisation and scenario storage remain unimplemented.
+**Phase 4 connects demand, solar generation and optional battery storage.**
+Simulation Results compares AC energy flows with and without storage.
+Tariffs, financial modelling, sensitivity, optimisation and saved scenarios
+remain unimplemented.
 
 ## Launch on macOS
 
@@ -86,8 +86,9 @@ The app cannot infer the physical meaning of a mislabeled column.
    and reset when you leave or refresh the page.
 
 The browser sends the file to the local Dash server for in-memory processing.
-The app does not save uploads to disk or Git. **Clear file**, navigating away
-or reloading removes the current page's data.
+The app does not save uploads to disk or Git. **Clear file** removes the
+active demand input. Navigating away drops the file and retains the validated
+energy vector in this tab for simulation.
 
 ### Calculation conventions
 
@@ -180,7 +181,7 @@ Edit the system fields and press Enter or leave the field. Dash sends the
 validated weather stored in page memory back to the local Python callback.
 The service revalidates it and reruns the engine without fetching weather.
 Changing the location, source, year or file clears the previous weather.
-Navigating away or refreshing clears the page. **Download intervals** exports
+Navigating away clears the weather and retains the AC energy vector for simulation. **Download intervals** exports
 the weather, roof irradiance, estimated cell temperature, net DC, AC power,
 AC energy and clipped energy. Record the source, coordinates and settings
 separately for reproducibility.
@@ -227,6 +228,92 @@ generation = generate(weather, pv)
 print(generation.monthly_kwh, generation.yield_kwh_kwp)
 ```
 
+## Phase 4 · Household energy balance
+
+1. In **Household Demand**, load a complete household consumption profile.
+   Seasonal display filters have no effect on the simulation.
+2. In **Solar Resource**, load historical ERA5 or CSV weather for the same
+   dates and set the array and inverter parameters. PVGIS typical years are
+   excluded because their nominal dates do not identify observed weather
+   for the meter year.
+3. Open [Simulation Results](http://127.0.0.1:8050/simulation-results)
+   for PV alone. The three input links show the active sources and UTC
+   coverage. The calculation runs when the page opens or the coverage
+   option changes.
+4. Optionally open [Battery Storage](http://127.0.0.1:8050/battery-storage),
+   enable the battery, enter its settings and return to Simulation Results.
+   A comparison table shows the same demand and PV inputs with and without
+   storage. Press Enter or leave a field to apply edits. If enabled settings
+   are invalid, the results page blocks the run.
+5. **Download balance CSV** exports the aligned interval starts, durations,
+   AC demand and PV, direct use, baseline and simulated grid flows, charge,
+   discharge, losses, opening and closing stored energy, and the contribution
+   from opening stock. Energy fields are in kWh. Use the minutes column when
+   converting to power. The plots show mean power and boundary state of charge.
+
+### What stays in memory
+
+Use Dash links within the same tab. The application shell owns three memory
+stores outside the page container. Successful imports publish validated kWh
+vectors, a UTC start, interval length and a source description. The battery
+page publishes its current settings. Files and detailed source charts are
+page-local. On returning to an empty input form, a banner identifies any
+retained profile. **Clear retained input** removes it. Replacing an input
+with invalid data also clears it. A full refresh or closing the tab clears
+the simulation. Other tabs and devices are independent. No server-side user
+cache or scenario file is created.
+
+### Time alignment
+
+The default horizon is the complete demand period. PV outside that period is
+excluded. If PV only partially covers demand, **Allow partial demand coverage**
+explicitly restricts the horizon to the intersection. The end is exclusive.
+Disjoint periods are rejected. Every change of either source starts a new
+interval. At each split, allocate energy in proportion to elapsed minutes,
+assuming uniform power within each original reading. This conserves energy
+over the shared period and preserves fine meter changes. It cannot recover
+sub-hourly weather fluctuations from hourly data.
+
+### Dispatch and accounting
+
+The default is PV alone. The editable battery example has 5 kWh nominal
+capacity, 10–100% operating limits, 10% initial charge, 2.5 kW AC limits
+in both directions and 95% efficiency in each direction. This gives 4.5 kWh
+usable storage and 90.25% round-trip efficiency. Neither a full starting
+battery nor a cyclic terminal condition is assumed. The initial setting
+applies at the first simulated instant, even for a partial period.
+
+For each interval of duration `h` hours, direct supply is the smaller of
+demand and AC PV. The greedy controller charges from surplus PV only and
+discharges to the house only. Let `S` be stored kWh and `ηc`, `ηd` the
+one-way efficiencies expressed as fractions.
+
+```text
+charge    = min(surplus, charge_limit_kW × h, (Smax − S) / ηc)
+discharge = min(deficit, discharge_limit_kW × h, (S − Smin) × ηd)
+S_next    = S + charge × ηc − discharge / ηd
+export    = surplus − charge
+import    = deficit − discharge
+loss      = charge × (1 − ηc) + discharge × (1 / ηd − 1)
+```
+
+All flows are non-negative. Each interval must satisfy
+`PV + import + S = demand + export + loss + S_next`. No grid charging,
+battery export, degradation, standby consumption, export caps or tariff
+optimisation are included. Ending inventory remains in storage. Account for
+inventory changes when comparing short periods.
+
+- **Self-consumption** divides direct PV plus battery charging by PV generation.
+  This includes storage losses and PV retained at the end.
+- **Self-sufficiency** divides direct PV plus discharge attributable to this
+  period's PV by demand. Usable opening inventory is withdrawn first. Its
+  delivered energy appears separately and is excluded from the numerator.
+- A zero denominator is shown as undefined. Calculations use unrounded values.
+
+For example, 4 kWh of surplus at 80% charging efficiency stores 3.2 kWh.
+At 75% discharge efficiency it can subsequently deliver 2.4 kWh to the house,
+assuming sufficient power and capacity. The two conversions lose 1.6 kWh.
+
 ## How a page opens
 
 1. Running `app.py` creates a Dash application. Its underlying Flask server
@@ -267,6 +354,11 @@ print(generation.monthly_kwh, generation.yield_kwh_kwp)
 | `engine/solar.py` | Validates site, weather and system settings. Calculates interval generation, energy and profiles. |
 | `services/solar.py` | Reads weather providers and CSV files, applies time conventions and validates callback data. |
 | `callbacks/solar.py` | Handles weather loading, PV recalculation, Plotly figures and CSV downloads. |
+| `engine/balance.py` | Aligns two interval axes, dispatches optional storage and verifies energy closure. |
+| `services/balance.py` | Converts profiles to transient interval inputs and validates each simulation request. |
+| `callbacks/balance.py` | Handles battery controls, retained inputs, the comparison table, plots and CSV download. |
+| `callbacks/charts.py` | Shares responsive Plotly chart formatting across modules. |
+| `assets/balance.css` | Styles battery settings, input summaries, result tables and mobile layouts. |
 | `assets/solar.css` | Styles the responsive weather and system form. |
 | `assets/demand.css` | Styles the responsive import form, validation messages and plots. |
 | `assets/style.css` | Styles the shell, responsive layouts, cards, dialog and focus indicators. |
@@ -279,6 +371,8 @@ print(generation.monthly_kwh, generation.yield_kwh_kwp)
 | `tests/test_solar.py` | Checks independent numerical cases, clipping, geometry, temperature and input bounds. |
 | `tests/test_solar_weather.py` | Checks file validation and offline ERA5 and PVGIS responses. |
 | `tests/test_solar_web.py` | Checks callback validation, stale data clearing and export consistency. |
+| `tests/test_balance.py` | Checks time alignment, reference flows, losses, state bounds, leap years and conservation. |
+| `tests/test_balance_web.py` | Exercises cross-page inputs, invalidation, battery controls and interval downloads. |
 | `requirements.txt` | Pins Python package versions. |
 | `.gitignore` | Excludes local data, generated output, Python caches and local settings. |
 | `data/.gitkeep` | Keeps the empty input directory in Git. Future raw data stays local. |
@@ -291,7 +385,7 @@ print(generation.monthly_kwh, generation.yield_kwh_kwp)
 ### Pages and routes
 
 Each file below lives in `pages/`. To change a scope description, edit the
-corresponding page's `scope` list. To change the layout shared by the six
+corresponding page's `scope` list. To change the layout shared by the four
 planned modelling modules, edit `ui.py`. Keep the name `register_page` visible
 in each page file because Dash uses it during discovery.
 
@@ -300,10 +394,10 @@ in each page file because Dash uses it during discovery.
 | `overview.py` | `/` | Builds module links from the completed registry. |
 | `household_demand.py` | `/household-demand` | Provides CSV upload, a template, time controls and the results container. |
 | `solar_resource.py` | `/solar-resource` | Provides the weather source, site, PV controls and results area. |
-| `battery_storage.py` | `/battery-storage` | Describes capacity, power limits and operation. |
+| `battery_storage.py` | `/battery-storage` | Configures optional storage, operating limits and efficiencies. |
 | `electricity_tariffs.py` | `/electricity-tariffs` | Describes import, export and standing charges. |
 | `costs_and_finance.py` | `/costs-and-finance` | Describes costs and the financial basis. |
-| `simulation_results.py` | `/simulation-results` | Lists planned energy and economic outputs. |
+| `simulation_results.py` | `/simulation-results` | Compares PV-only and battery flows, state of charge and grid energy. |
 | `sensitivity_analysis.py` | `/sensitivity-analysis` | Describes baseline comparisons and parameter variation. |
 | `optimisation.py` | `/optimisation` | Describes decisions, objectives and constraints. |
 | `saved_scenarios.py` | `/saved-scenarios` | Displays an empty Dash AG Grid with proposed columns. |

@@ -8,7 +8,7 @@ from dash import dcc, html
 
 from config import APP_NAME
 from services.solar import COLUMNS
-from ui import INPUTS, icon
+from ui import INPUTS, retained_input
 
 NAME = "Solar Resource"
 dash.register_page(
@@ -87,11 +87,12 @@ def layout(**kwargs):
 
     return html.Div([
         html.Div([
-            html.Div([html.H1(NAME), html.P("Estimate AC generation from weather and a fixed roof array.")]),
+            html.Div([html.H1(NAME), html.P("Model AC generation. Results stay in this tab for simulation until you refresh or replace them.")]),
             html.A("Weather CSV template", className="template-link",
                    href="data:text/csv;charset=utf-8," + quote(",".join(COLUMNS) + "\n"),
                    download="weather-template.csv"),
         ], className="demand-title"),
+        retained_input("pv"),
         html.Div([weather, array], className="solar-panels"),
         html.Details([
             html.Summary("How generation is calculated"),

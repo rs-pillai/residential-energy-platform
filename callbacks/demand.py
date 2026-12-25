@@ -3,9 +3,10 @@
 from calendar import month_abbr
 
 import plotly.graph_objects as go
-from dash import Input, Output, dcc, html
+from dash import Input, Output, dcc, html, set_props
 
 from engine.demand import DemandProfile, SeasonalDemand
+from services.balance import demand_input
 from services.demand import DemandError, load_upload, seasonal_demand
 
 
@@ -117,6 +118,8 @@ def results(profile: DemandProfile):
 
 
 def analyse(contents, filename, zone, step):
+    # Invalidate an earlier profile even when its replacement fails.
+    set_props("balance-demand", {"data": None})
     if contents is None:
         return "", [], None
     try:
@@ -126,7 +129,14 @@ def analyse(contents, filename, zone, step):
             [html.Strong("Check your upload"), html.Span(str(exc))],
             role="alert", className="validation invalid",
         ), None
-    return filename, results(profile), profile.hourly.model_dump_json()
+    output = results(profile)
+    try:
+        set_props("balance-demand", {"data": demand_input(profile)})
+    except ValueError:
+        output[0].children.append(html.Span("Outside the supported simulation range."))
+    else:
+        output[0].children.append(dcc.Link("Use in Simulation Results →", href="/simulation-results"))
+    return filename, output, profile.hourly.model_dump_json()
 
 
 def register_callbacks(app):

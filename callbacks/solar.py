@@ -2,30 +2,16 @@
 
 import pandas as pd
 import plotly.graph_objects as go
-from dash import Input, Output, State, ctx, dcc, html, no_update
+from dash import Input, Output, State, ctx, dcc, html, no_update, set_props
 
-from services.solar import SolarError, calculate, load_weather
+from callbacks.charts import chart
+from services.balance import solar_input
+from services.solar import SolarError, calculate, load_weather, validated_generation
 
 BLUE = "#185bce"
 GOLD = "#c07505"
 FIELDS = ("capacity_kwp", "inverter_kw", "tilt_deg", "azimuth_deg", "losses_pct",
           "efficiency_pct", "gamma_pct_c")
-
-
-def chart(title, note, figure, unit, size="breakdown"):
-    figure.update_layout(
-        template="plotly_white", margin=dict(l=8, r=10, t=8, b=8),
-        font=dict(family="system-ui", color="#455874"), hovermode="x unified",
-        yaxis=dict(title=unit, rangemode="tozero", gridcolor="#e6edf6", automargin=True),
-        xaxis=dict(automargin=True, showgrid=False),
-        legend=dict(orientation="h", y=1.02, yanchor="bottom"),
-    )
-    return html.Section([
-        html.H2(title), html.P(note),
-        html.Div(dcc.Graph(figure=figure, responsive=True, config={
-            "displaylogo": False, "modeBarButtonsToRemove": ["select2d", "lasso2d", "sendChartToCloud"],
-        }), className=size),
-    ], className="demand-chart")
 
 
 def timeline(generation, columns):
@@ -70,6 +56,7 @@ def results(generation):
         html.Div([
             html.Div([html.H2("Modelled PV generation"),
                       html.P(f"Full loaded period · {frame.clipped_kwh.sum():,.3f} kWh lost to clipping")]),
+            dcc.Link("Simulation Results →", href="/simulation-results", className="balance-link"),
             html.Button("Download intervals", id="solar-export", className="template-link"),
         ], className="solar-results"),
         html.Div([html.Div([html.Span(label), html.Strong(f"{value:,.2f}"), html.Small(unit)])
@@ -125,10 +112,13 @@ def register_callbacks(app):
     @app.callback(Output("solar-output", "children"), Input("solar-weather", "data"),
                   *[Input("solar-" + field, "value") for field in FIELDS], prevent_initial_call=True)
     def update(payload, *settings):
+        set_props("balance-pv", {"data": None})
         if not payload:
             return None
         try:
-            return results(calculate(payload, dict(zip(FIELDS, settings))))
+            weather, generation = validated_generation(payload, dict(zip(FIELDS, settings)))
+            set_props("balance-pv", {"data": solar_input(weather, generation)})
+            return results(generation)
         except ValueError as exc:
             return alert(exc)
 

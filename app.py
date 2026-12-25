@@ -3,6 +3,7 @@
 import dash
 from dash import Dash, dcc, html
 
+from callbacks.balance import register_callbacks as register_balance_callbacks
 from callbacks.demand import register_callbacks as register_demand_callbacks
 from callbacks.navigation import register_callbacks
 from callbacks.solar import register_callbacks as register_solar_callbacks
@@ -14,6 +15,10 @@ app = Dash(__name__, use_pages=True, title=APP_NAME, update_title=None)
 # Dash replaces the contents of page_container when the URL changes.
 app.layout = html.Div([
     dcc.Location(id="url", refresh=False),
+    # Interval inputs survive Dash page changes in this tab only.
+    dcc.Store(id="balance-demand"),
+    dcc.Store(id="balance-pv"),
+    dcc.Store(id="balance-battery"),
     html.A("Skip to content", href="#content", className="skip"),
     sidebar(),
     html.Button(id="dismiss", title="Dismiss navigation", tabIndex=-1),
@@ -32,6 +37,7 @@ app.layout = html.Div([
 register_callbacks(app)
 register_demand_callbacks(app)
 register_solar_callbacks(app)
+register_balance_callbacks(app)
 
 if __name__ == "__main__":
     app.run(host=HOST, port=PORT, debug=False)

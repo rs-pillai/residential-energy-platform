@@ -6,7 +6,7 @@ import dash
 from dash import dcc, html
 
 from config import APP_NAME
-from ui import INPUTS, icon
+from ui import INPUTS, icon, retained_input
 
 NAME = "Household Demand"
 dash.register_page(
@@ -87,12 +87,13 @@ layout = html.Section([
     html.Div([
         html.Div([
             html.H1(NAME),
-            html.P("Validate household electricity use and explore when demand peaks."),
+            html.P("Validated intervals stay in this tab for Simulation Results until you clear the file or refresh."),
         ]),
         html.A([icon("folder"), "CSV template"], download="household-demand.csv",
                href="data:text/csv;charset=utf-8,timestamp%2Cdemand_kwh%0A",
                className="template-link", title="Download a header-only energy template"),
     ], className="demand-title"),
+    retained_input("demand"),
     html.Div([
         html.Div([upload, settings], className="import-controls"),
         instructions,

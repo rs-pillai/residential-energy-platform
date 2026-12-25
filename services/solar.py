@@ -175,11 +175,15 @@ def load_weather(source, latitude, longitude, year=None, contents=None, filename
                          "Retry later, choose another source or upload a CSV.") from None
 
 
-def calculate(payload, settings):
+def validated_generation(payload, settings):
     """Revalidate the page's in-memory store before using it for plots or export."""
     try:
         system = PVSystem.model_validate(settings)
         weather = Weather.model_validate_json(payload)
     except ValidationError as exc:
         raise SolarError(validation_message(exc)) from None
-    return generate(weather, system)
+    return weather, generate(weather, system)
+
+
+def calculate(payload, settings):
+    return validated_generation(payload, settings)[1]

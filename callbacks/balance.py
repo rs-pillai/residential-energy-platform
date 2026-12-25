@@ -1,0 +1,206 @@
+"""UI events and interactive views for the per-tab energy balance."""
+
+import pandas as pd
+import plotly.graph_objects as go
+from dash import Input, Output, State, ctx, dcc, html, no_update, set_props
+
+from callbacks.charts import chart
+from services.balance import read_series, run_balance, validate_battery
+
+BATTERY_FIELDS = ("capacity_kwh", "initial_pct", "min_pct", "max_pct",
+                  "charge_kw", "discharge_kw", "charge_pct", "discharge_pct")
+BLUE, GREEN, GOLD = "#185bce", "#087b69", "#b77104"
+
+
+def notice(message, error=False):
+    return html.Div(str(message), className="validation invalid" if error else "validation valid",
+                    role="alert" if error else "status")
+
+
+def configure(enabled, *values):
+    settings = dict(zip(BATTERY_FIELDS, values)) if enabled == ["on"] else None
+    # Preserve invalid enabled settings as well. Results must block a run in
+    # that case, never silently fall back to a previous or disabled battery.
+    set_props("balance-battery", {"data": settings})
+    try:
+        battery = validate_battery(settings)
+    except ValueError as exc:
+        return notice(exc, True)
+    if battery is None:
+        return notice("PV only · Enable the battery to include these settings.")
+    return notice(f"Battery enabled · {battery.usable_kwh:,.3g} kWh usable · "
+                  f"{battery.round_trip_pct:.2f}% round-trip efficiency")
+
+
+def input_link(title, path, detail):
+    return dcc.Link([html.H3(title + " →"), html.P(detail)], href=path)
+
+
+def source_detail(payload, empty):
+    if not payload:
+        return empty
+    profile = read_series(payload)
+    return (f"{profile.description} · {profile.minutes} min · "
+            f"{profile.start:%d %b %Y %H:%M} – {profile.end:%d %b %Y %H:%M} UTC")
+
+
+def flow_chart(frame, battery):
+    end = frame.index[-1] + pd.Timedelta(minutes=int(frame.minutes.iloc[-1]))
+    times = frame.index.append(pd.DatetimeIndex([end])).strftime("%Y-%m-%d %H:%M").tolist()
+    fig = go.Figure()
+    trace = go.Scatter if len(frame) <= 12_000 else go.Scattergl
+    columns = [("import_kwh", "Grid import", BLUE), ("export_kwh", "Grid export", GOLD)]
+    if battery:
+        columns += [("charge_kwh", "Charge", GREEN), ("discharge_kwh", "Discharge", "#8154c7")]
+    for column, name, colour in columns:
+        power = (frame[column] * 60 / frame.minutes).tolist()
+        fig.add_trace(trace(x=times, y=power + [power[-1]], name=name, mode="lines",
+                            line=dict(color=colour, shape="hv", width=1.5),
+                            hovertemplate="%{y:.3f} kW<extra></extra>"))
+    fig.update_xaxes(type="date", rangeslider=dict(visible=True, thickness=.12))
+    charts = [chart("Power flows", "Interval means in UTC. Select a legend entry to toggle a flow.",
+                    fig, "kW", "timeline")]
+    if battery:
+        soc = [frame.soc_start_kwh.iloc[0], *frame.soc_end_kwh.tolist()]
+        fig = go.Figure(trace(x=times, y=soc, mode="lines", line=dict(color=GREEN, width=2),
+                              fill="tozeroy", fillcolor="rgba(8,123,105,.09)",
+                              hovertemplate="%{y:.3f} kWh<extra></extra>"))
+        for pct in (battery.min_pct, battery.max_pct):
+            fig.add_hline(y=battery.capacity_kwh * pct / 100, line_dash="dot", line_color="#687990")
+        charts.append(chart("Battery state of charge",
+                            "Stored energy at interval boundaries in UTC. Dotted lines mark the operating limits.",
+                            fig, "kWh"))
+    return charts
+
+
+def metric(label, value, unit):
+    return html.Div([html.Span(label), html.Strong("—" if value is None else f"{value:,.4g}"),
+                     html.Small(unit if value is not None else "undefined")])
+
+
+def results(balance):
+    f, battery = balance.intervals, balance.battery
+    end = f.index[-1] + pd.Timedelta(minutes=int(f.minutes.iloc[-1]))
+    total = f.sum()
+    rows = [
+        ("Demand", total.demand_kwh, total.demand_kwh),
+        ("PV generation", total.pv_kwh, total.pv_kwh),
+        ("Direct PV to home", total.direct_kwh, total.direct_kwh),
+        ("Grid import", total.baseline_import_kwh, total.import_kwh),
+        ("Grid export", total.baseline_export_kwh, total.export_kwh),
+    ]
+    if battery:
+        rows += [
+            ("Charge from PV", 0, total.charge_kwh),
+            ("Discharge to home", 0, total.discharge_kwh),
+            ("Battery losses", 0, total.loss_kwh),
+            ("Initial stored energy", 0, f.soc_start_kwh.iloc[0]),
+            ("Final stored energy", 0, f.soc_end_kwh.iloc[-1]),
+            ("Opening stock delivered to home", 0, total.initial_to_load_kwh),
+        ]
+    columns = ["Energy (kWh)", "PV alone"] + (["With battery"] if battery else [])
+    table = html.Table([
+        html.Thead(html.Tr([html.Th(label, scope="col") for label in columns])),
+        html.Tbody([html.Tr([html.Th(name, scope="row"), html.Td(f"{base:,.3f}")] +
+                            ([html.Td(f"{actual:,.3f}")] if battery else []))
+                    for name, base, actual in rows]),
+    ], className="balance-table")
+    consumption, sufficiency = balance.self_consumption, balance.self_sufficiency
+    return [
+        html.Div([
+            html.Div([html.H2("PV and battery" if battery else "PV alone"),
+                      html.P(f"{f.index[0]:%d %b %Y %H:%M} – {end:%d %b %Y %H:%M} UTC "
+                             f"· {len(f):,} aligned intervals")]),
+            html.Button("Download balance CSV", id="balance-export", className="template-link"),
+        ], className="solar-results"),
+        html.Div([
+            metric("Grid import", total.import_kwh, "kWh"),
+            metric("Grid export", total.export_kwh, "kWh"),
+            metric("Self-consumption", 100 * consumption if consumption is not None else None, "%"),
+            metric("Self-sufficiency", 100 * sufficiency if sufficiency is not None else None, "%"),
+        ], className="demand-metrics"),
+        html.Details([
+            html.Summary("How to read these percentages"),
+            html.P("Self-consumption is the share of PV used directly or sent to storage, including "
+                   "later losses and retained charge. Self-sufficiency is the share of demand met "
+                   "by direct PV and discharge from this period’s PV. Opening energy is drawn first "
+                   "and excluded. A zero denominator makes a percentage undefined."),
+        ], className="solar-method"),
+        html.Div([
+            html.Section([html.H2("Energy balance"), table], className="demand-chart"),
+            chart("Supply to the home", "AC energy delivered over the simulated period.",
+                  go.Figure(go.Bar(
+                      x=["Direct PV", "Battery", "Grid"] if battery else ["Direct PV", "Grid"],
+                      y=[total.direct_kwh, total.discharge_kwh, total.import_kwh]
+                      if battery else [total.direct_kwh, total.import_kwh],
+                      marker_color=[GOLD, GREEN, BLUE] if battery else [GOLD, BLUE],
+                      hovertemplate="%{y:,.3f} kWh<extra></extra>",
+                  )), "kWh", "timeline" if battery else "breakdown"),
+        ], className="demand-breakdowns"),
+        *flow_chart(f, battery),
+    ]
+
+
+def display(selection, load, pv, settings):
+    links = []
+    try:
+        battery = validate_battery(settings)
+        storage = (f"{battery.capacity_kwh:g} kWh · {battery.round_trip_pct:.2f}% round trip"
+                   if battery else "Optional · PV alone")
+    except ValueError:
+        storage = "Check battery settings"
+    try:
+        links = [
+            input_link("Household Demand", "/household-demand", source_detail(load, "Upload a demand CSV")),
+            input_link("Solar Resource", "/solar-resource", source_detail(pv, "Load matching weather")),
+            input_link("Battery Storage", "/battery-storage", storage),
+        ]
+        if not load or not pv:
+            return links, html.P("Load both demand and solar data in this tab to see results.",
+                                 className="balance-empty")
+        return links, results(run_balance(load, pv, settings, selection))
+    except (ValueError, ArithmeticError) as exc:
+        return links, notice(exc, True)
+
+
+def register_retained_input(app, key, local_input):
+    """An empty form on a return visit can still have an active simulation input."""
+    store = "balance-" + key
+
+    @app.callback(Output(key + "-retained", "hidden"), Output(key + "-retained-text", "children"),
+                  Input(key + "-forget", "n_clicks"), local_input, Input(store, "data"))
+    def retained(clicks, local_data, payload):
+        if ctx.triggered_id == key + "-forget" and clicks:
+            set_props(store, {"data": None})
+            return True, ""
+        if local_data or not payload:
+            return True, ""
+        try:
+            return False, "Retained for simulation · " + source_detail(payload, "")
+        except ValueError as exc:
+            return False, str(exc)
+
+
+def register_callbacks(app):
+    register_retained_input(app, "demand", Input("demand-file", "filename"))
+    register_retained_input(app, "pv", Input("solar-weather", "data"))
+
+    app.callback(Output("battery-status", "children"), Input("battery-enabled", "value"),
+                 *[Input("battery-" + key, "value") for key in BATTERY_FIELDS])(configure)
+
+    inputs = (State("balance-demand", "data"), State("balance-pv", "data"),
+              State("balance-battery", "data"))
+    app.callback(Output("balance-inputs", "children"), Output("balance-output", "children"),
+                 Input("balance-overlap", "value"), *inputs)(display)
+
+    @app.callback(Output("balance-download", "data"),
+                  Input("balance-export", "n_clicks", allow_optional=True),
+                  State("balance-overlap", "value"), *inputs, prevent_initial_call=True)
+    def export(clicks, selection, load, pv, settings):
+        if not clicks:
+            return no_update
+        try:
+            run = run_balance(load, pv, settings, selection)
+        except (ValueError, ArithmeticError):
+            return no_update
+        return dcc.send_data_frame(run.intervals.to_csv, "energy-balance.csv", date_format="%Y-%m-%dT%H:%MZ")
