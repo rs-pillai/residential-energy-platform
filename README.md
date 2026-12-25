@@ -2,10 +2,9 @@
 
 A Python and Plotly Dash workspace for residential techno-economic modelling.
 
-**Phase 4 connects demand, solar generation and optional battery storage.**
-Simulation Results compares AC energy flows with and without storage.
-Tariffs, financial modelling, sensitivity, optimisation and saved scenarios
-remain unimplemented.
+**Phase 5 adds electricity bills and discounted investment analysis** to
+the demand, PV and storage model. Sensitivity analysis, optimisation and
+saved scenarios remain unimplemented.
 
 ## Launch on macOS
 
@@ -237,9 +236,8 @@ print(generation.monthly_kwh, generation.yield_kwh_kwp)
    excluded because their nominal dates do not identify observed weather
    for the meter year.
 3. Open [Simulation Results](http://127.0.0.1:8050/simulation-results)
-   for PV alone. The three input links show the active sources and UTC
-   coverage. The calculation runs when the page opens or the coverage
-   option changes.
+   for PV alone. The input links show the active sources, UTC coverage
+   and optional settings. Choose **Run analysis** to calculate results.
 4. Optionally open [Battery Storage](http://127.0.0.1:8050/battery-storage),
    enable the battery, enter its settings and return to Simulation Results.
    A comparison table shows the same demand and PV inputs with and without
@@ -253,10 +251,9 @@ print(generation.monthly_kwh, generation.yield_kwh_kwp)
 
 ### What stays in memory
 
-Use Dash links within the same tab. The application shell owns three memory
+Use Dash links within the same tab. The application shell owns five memory
 stores outside the page container. Successful imports publish validated kWh
-vectors, a UTC start, interval length and a source description. The battery
-page publishes its current settings. Files and detailed source charts are
+vectors, a UTC start, interval length and a source description. The battery, tariff and investment pages publish their current settings. Files and detailed source charts are
 page-local. On returning to an empty input form, a banner identifies any
 retained profile. **Clear retained input** removes it. Replacing an input
 with invalid data also clears it. A full refresh or closing the tab clears
@@ -314,6 +311,105 @@ For example, 4 kWh of surplus at 80% charging efficiency stores 3.2 kWh.
 At 75% discharge efficiency it can subsequently deliver 2.4 kWh to the house,
 assuming sufficient power and capacity. The two conversions lose 1.6 kWh.
 
+## Phase 5 · Tariffs and investment
+
+**Platform guide** opens at the current page. Expand any of the ten topics for
+required inputs, time conventions and limitations. **Run analysis** evaluates
+one configuration. **Run optimisation** is a disabled control on the Optimisation
+page. No solver or sizing recommendation is included.
+
+### Workflow
+
+1. Load demand and solar data in the same tab. Configure storage if required.
+2. In [Electricity Tariffs](http://127.0.0.1:8050/electricity-tariffs) enable
+   bills. Supply a standard import price, export credit and standing charge.
+   Use **pence** for GBP and **cents** for EUR or USD. For instance 24.5 means
+   £0.245/kWh in GBP. The app performs no foreign exchange or tax calculation.
+   Enter the prices applicable to the site, inclusive of any taxes. Negative
+   unit rates are supported. A negative export credit is a charge.
+3. Choose the local clock. Optionally enter inclusive contract dates in
+   `YYYY-MM-DD`. Use flat prices or up to three non-overlapping bands for
+   every day, weekdays or weekends. For each override enter both unit prices,
+   an inclusive start and an exclusive end in local `HH:MM`. Midnight is
+   `00:00`. A band crossing midnight follows its starting day. The preview
+   shows the ordinary weekly schedule. Check overlaps and clock settings.
+4. In [Costs and Finance](http://127.0.0.1:8050/costs-and-finance), optionally
+   enable investment analysis. Enter total equipment and installation quotes
+   in **major currency units** at the chosen price year. Include grants,
+   maintenance and replacement costs. Zero means the item costs nothing.
+   Review the editable assumptions, particularly the battery quote if enabled.
+   The price year is a label for a common purchasing-power basis. Changing
+   currency or price year never converts values.
+5. Select **Run analysis** on either financial page or on Simulation Results.
+   The results page opens in review mode when accessed through the sidebar.
+   Changing partial coverage clears the previous output. Run again to apply
+   the change. Disable investment to analyse bills alone, or disable both
+   financial sections to run only the energy balance.
+
+### Billing method
+
+The [Ofgem description of rates and standing charges](https://www.ofgem.gov.uk/your-energy-supply/your-energy-bill/energy-price-cap-unit-rates-and-standing-charges)
+illustrates the distinction between daily charges and energy unit rates.
+SolarLab uses the contract values supplied by the user. It does not retrieve
+market prices. One tariff must cover the simulated dates and is shared across
+all comparisons. Grid-only purchases all demand. PV alone uses the balance
+before storage. The selected system includes the battery when enabled.
+
+For every aligned UTC interval, the model integrates local prices by elapsed
+minute, assuming uniform import and export power within that interval. UTC
+hour boundaries divide clock changes. The repeated UK autumn hour is billed
+twice and the missing spring hour contributes no energy. A full local day
+incurs one standing charge even on a 23- or 25-hour day. Partial days use the
+elapsed fraction of that civil day. This proration is a modelling choice.
+Supplier-specific rounding, net metering, tiered charges and demand charges
+are outside this model.
+
+`net bill = import cost + standing cost − export credit`
+
+`bill saving = grid-only bill − selected system bill`
+
+**Download bills CSV** includes UTC starts, minutes, kWh, effective unit rates
+in major currency/kWh, standing cost, bill components, totals and savings.
+The currency appears in the filename. Prices and results are rounded only
+for display. Displayed components may differ from the total by a penny.
+
+### Investment method
+
+Returns require exactly one continuous local year from midnight to the next
+anniversary. Incomplete or longer periods still produce period bills. Each
+project year repeats that year's chronology, including the original tariff
+bands and number of days. Contract validity is checked for the reference
+period. The projection assumes continuation of its pricing structure.
+
+The model scales AC PV by `(1 − annual decline)^(year − 1)` and runs the same
+storage controller carrying forward ending inventory. It applies the same
+real growth factor to import and export rates. Identical standing charges
+cancel. The controller continues to prioritise self-consumption regardless
+of price. It does not optimise arbitrage or model changing battery capacity.
+
+Year zero records the negative investment net of grant. Later year-end cash
+flows are bill savings minus annual maintenance and replacements. Replacement
+costs apply at multiples of the cycle length strictly before the horizon.
+The battery's purchase, maintenance and replacement costs are excluded with
+storage off. Cash flows are in constant price-year units, with no general
+inflation adjustment, borrowing, taxes on income, salvage or terminal energy
+credit. Investment analysis compares the selected system to grid-only supply.
+
+The [NPV convention](https://numpy.org/numpy-financial/latest/_api_stubs/numpy_financial.npv.html)
+places the initial cash flow at time zero. For real discount rate `r`,
+`NPV = sum(net_cash[t] / (1 + r)^t)` for years 0 through the chosen horizon.
+Simple and discounted payback report the first year-end from which cumulative
+cash or present value remains non-negative through the horizon. A late
+replacement can therefore delay payback. The cash flow grid and its CSV
+include the annual components and both cumulative balances. In the CSV,
+`cumulative_pv` means cumulative present value.
+
+A reference test uses £110 initial investment, £110 annual bill savings and
+£10 annual maintenance for two years. At 10% real discount the expected NPV
+is `−110 + 100/1.1 + 100/1.1²`, approximately £63.55. Both paybacks occur
+in year two. Other tests cover signed rates, midnight bands, clock changes,
+leap years, replacement timing, opening inventory, invalid inputs and CSVs.
+
 ## How a page opens
 
 1. Running `app.py` creates a Dash application. Its underlying Flask server
@@ -344,6 +440,14 @@ assuming sufficient power and capacity. The two conversions lose 1.6 kWh.
 | `app.py` | Creates Dash, assembles the persistent shell, registers callbacks and starts the local server. |
 | `config.py` | Stores the app name and local defaults. The launch call in app.py can override these for phone access. |
 | `ui.py` | Builds shared icons, sidebar, guide, Overview cards and read-only module layouts. Its `register_page` helper delegates to Dash Pages. |
+| `platform_guide.py` | Provides the ten in-app guide topics keyed by route. |
+| `economy_ui.py` | Builds reusable input controls and navigation for the two financial pages. |
+| `engine/tariffs.py` | Validates weekly price bands and computes local-time bills and credits. |
+| `engine/finance.py` | Projects annual cash flows, inventory carry-over, NPV and payback. |
+| `services/economics.py` | Validates browser settings and combines the physical and financial models. |
+| `callbacks/economics.py` | Renders the forms, tariff preview, bills, cash flow chart, grid and CSVs. |
+| `assets/economics.css` | Styles the pricing controls, analysis buttons, financial tables and guide. |
+| `tests/test_economics.py` | Checks time-of-use pricing, calendar boundaries and numerical investment cases. |
 | `callbacks/__init__.py` | Identifies the Python package for UI event handlers. |
 | `callbacks/navigation.py` | Updates the breadcrumb, toggles the narrow-screen drawer and opens the guide. |
 | `callbacks/demand.py` | Handles uploads, clear actions, validation feedback, summary metrics and Plotly charts. |
@@ -384,9 +488,8 @@ assuming sufficient power and capacity. The two conversions lose 1.6 kWh.
 
 ### Pages and routes
 
-Each file below lives in `pages/`. To change a scope description, edit the
-corresponding page's `scope` list. To change the layout shared by the four
-planned modelling modules, edit `ui.py`. Keep the name `register_page` visible
+Each file below lives in `pages/`. Update `platform_guide.py` when changing
+an input or a result. Keep the name `register_page` visible
 in each page file because Dash uses it during discovery.
 
 | File | URL path | Page purpose |
@@ -395,11 +498,11 @@ in each page file because Dash uses it during discovery.
 | `household_demand.py` | `/household-demand` | Provides CSV upload, a template, time controls and the results container. |
 | `solar_resource.py` | `/solar-resource` | Provides the weather source, site, PV controls and results area. |
 | `battery_storage.py` | `/battery-storage` | Configures optional storage, operating limits and efficiencies. |
-| `electricity_tariffs.py` | `/electricity-tariffs` | Describes import, export and standing charges. |
-| `costs_and_finance.py` | `/costs-and-finance` | Describes costs and the financial basis. |
-| `simulation_results.py` | `/simulation-results` | Compares PV-only and battery flows, state of charge and grid energy. |
+| `electricity_tariffs.py` | `/electricity-tariffs` | Edits standard prices, time bands, validity and standing charges. |
+| `costs_and_finance.py` | `/costs-and-finance` | Edits expenditure, replacements and real financial assumptions. |
+| `simulation_results.py` | `/simulation-results` | Runs energy, bill and investment analysis. |
 | `sensitivity_analysis.py` | `/sensitivity-analysis` | Describes baseline comparisons and parameter variation. |
-| `optimisation.py` | `/optimisation` | Describes decisions, objectives and constraints. |
+| `optimisation.py` | `/optimisation` | Shows the planned optimiser and its disabled run control. |
 | `saved_scenarios.py` | `/saved-scenarios` | Displays an empty Dash AG Grid with proposed columns. |
 
 Dash Bootstrap Components handles active navigation links. CSS is local, so the

@@ -5,6 +5,8 @@ import plotly.graph_objects as go
 from dash import Input, Output, State, ctx, dcc, html, no_update, set_props
 
 from callbacks.charts import chart
+from callbacks.economics import billing_results, financial_links, projection_results
+from services.economics import analyse
 from services.balance import read_series, run_balance, validate_battery
 
 BATTERY_FIELDS = ("capacity_kwh", "initial_pct", "min_pct", "max_pct",
@@ -141,7 +143,7 @@ def results(balance):
     ]
 
 
-def display(selection, load, pv, settings):
+def display(clicks, selection, load, pv, settings, tariff, costs):
     links = []
     try:
         battery = validate_battery(settings)
@@ -155,10 +157,19 @@ def display(selection, load, pv, settings):
             input_link("Solar Resource", "/solar-resource", source_detail(pv, "Load matching weather")),
             input_link("Battery Storage", "/battery-storage", storage),
         ]
+        links.extend(financial_links(tariff, costs))
         if not load or not pv:
             return links, html.P("Load both demand and solar data in this tab to see results.",
                                  className="balance-empty")
-        return links, results(run_balance(load, pv, settings, selection))
+        if not clicks or ctx.triggered_id == "balance-overlap":
+            return links, html.P("Select Run analysis to calculate the current configuration.",
+                                 className="balance-empty")
+        run = analyse(load, pv, settings, selection, tariff, costs)
+        sections = results(run.balance)
+        financial = billing_results(run) if run.charges is not None else []
+        if run.costs:
+            financial.extend(projection_results(run))
+        return links, sections[:3] + financial + sections[3:]
     except (ValueError, ArithmeticError) as exc:
         return links, notice(exc, True)
 
@@ -191,7 +202,9 @@ def register_callbacks(app):
     inputs = (State("balance-demand", "data"), State("balance-pv", "data"),
               State("balance-battery", "data"))
     app.callback(Output("balance-inputs", "children"), Output("balance-output", "children"),
-                 Input("balance-overlap", "value"), *inputs)(display)
+                 Input("run-analysis", "n_clicks"), Input("balance-overlap", "value"), *inputs,
+                 State("active-tariff", "data"), State("active-costs", "data"),
+                 running=[(Output("run-analysis", "disabled"), True, False)])(display)
 
     @app.callback(Output("balance-download", "data"),
                   Input("balance-export", "n_clicks", allow_optional=True),

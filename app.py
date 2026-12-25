@@ -5,6 +5,7 @@ from dash import Dash, dcc, html
 
 from callbacks.balance import register_callbacks as register_balance_callbacks
 from callbacks.demand import register_callbacks as register_demand_callbacks
+from callbacks.economics import register_callbacks as register_economic_callbacks
 from callbacks.navigation import register_callbacks
 from callbacks.solar import register_callbacks as register_solar_callbacks
 from config import APP_NAME, HOST, PORT
@@ -19,6 +20,8 @@ app.layout = html.Div([
     dcc.Store(id="balance-demand"),
     dcc.Store(id="balance-pv"),
     dcc.Store(id="balance-battery"),
+    dcc.Store(id="active-tariff"),
+    dcc.Store(id="active-costs"),
     html.A("Skip to content", href="#content", className="skip"),
     sidebar(),
     html.Button(id="dismiss", title="Dismiss navigation", tabIndex=-1),
@@ -38,6 +41,7 @@ register_callbacks(app)
 register_demand_callbacks(app)
 register_solar_callbacks(app)
 register_balance_callbacks(app)
+register_economic_callbacks(app)
 
 if __name__ == "__main__":
     app.run(host=HOST, port=PORT, debug=False)

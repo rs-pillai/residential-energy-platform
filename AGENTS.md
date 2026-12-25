@@ -2,7 +2,7 @@
 
 ## Current scope
 
-Phase 4 covers household energy balance and optional battery dispatch. Keep planned features
+Phase 5 covers electricity billing and investment analysis. Keep planned features
 labelled **Not implemented** until they work end to end. Never use invented
 financial metrics, time series or simulation results in the interface. Stop
 at each requested milestone for review. The roadmap is planning guidance.
@@ -70,7 +70,22 @@ at each requested milestone for review. The roadmap is planning guidance.
   opening stock separately from current-period PV. Report final inventory.
 - Test interval energy closure, the baseline, efficiencies, power limits,
   reserve boundaries, leap years, invalid settings, cleared inputs and CSV
-  exports. Leave economics for Phase 5.
+  exports. Keep pricing independent of the storage controller.
+
+## Economics contract
+
+- Keep tariff pricing and financial calculations independent of Dash in
+  `engine/tariffs.py` and `engine/finance.py`. Validate browser input again
+  in `services/economics.py`. Never infer market prices or equipment quotes.
+- Keep minor unit tariff inputs separate from major unit costs. Test signed
+  energy prices, overnight bands, date coverage, local clock transitions,
+  partial standing days, and grid-only versus PV and battery bills.
+- Require a full local reference year for investment returns. Use a real
+  discount rate, year-zero net expenditure and subsequent year-end cash flows.
+  Carry inventory forward, exclude terminal replacements and verify NPV
+  independently. Keep tabular values, charts, CSV exports and the guide aligned.
+- Keep Run optimisation disabled until solver behaviour is implemented and
+  benchmarked. Run analysis evaluates exactly one configuration.
 
 ## Modelling conventions
 
@@ -115,8 +130,9 @@ at each requested milestone for review. The roadmap is planning guidance.
 4. **Energy balance** — validate demand alignment and grid exchange against small
    reference cases, then introduce battery dispatch and losses. Stop for review.
 5. **Economics** — introduce tariffs and baseline bills, then costs and discounted
-   cash flows. Expose verified results with Plotly and Dash AG Grid.
-6. **Reproducible scenarios** — save versioned inputs, run metadata and results.
+   cash flows. Expose verified results with Plotly and Dash AG Grid. Stop for review.
+6. **Optimisation** — agree objectives, feasible size ranges and cost models.
+   Benchmark the solver against known optima before enabling recommendations.
+7. **Reproducible scenarios** — save versioned inputs, run metadata and results.
    Verify reloads and comparisons.
-7. **Analysis** — add sensitivity studies, then optimisation with documented
-   bounds, objectives and feasibility checks. Benchmark before expanding scope.
+8. **Sensitivity analysis** — introduce controlled parameter sweeps and comparisons.

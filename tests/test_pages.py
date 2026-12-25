@@ -76,9 +76,9 @@ def test_route_content(client, path, name):
     assert [h["children"] for h in components(page, "H1")] == [heading]
     labels = [span["children"] for span in components(page, "Span")]
     if path == "/":
-        assert labels.count("Available") == 4
-        assert labels.count("Not implemented") == 4
-    elif path in ("/battery-storage", "/simulation-results"):
+        assert labels.count("Available") == 6
+        assert labels.count("Not implemented") == 2
+    elif path in ("/battery-storage", "/simulation-results", "/electricity-tariffs", "/costs-and-finance"):
         assert "Not implemented" not in labels
         assert list(components(page, "Checklist"))
     elif path in ("/household-demand", "/solar-resource"):
@@ -101,8 +101,25 @@ def test_scenarios_start_empty(client):
     assert grid["rowData"] == []
 
 
-@pytest.mark.parametrize("asset", ["style.css", "demand.css", "solar.css", "balance.css", "icons.css", "house.svg", "solar.svg"])
+@pytest.mark.parametrize("asset", ["style.css", "demand.css", "solar.css", "balance.css", "economics.css", "icons.css", "house.svg", "solar.svg"])
 def test_local_assets(client, asset):
     with client.get(f"/assets/{asset}") as response:
         assert response.status_code == 200
         assert response.data
+
+
+def test_guide_covers_every_route(client):
+    root = client.get("/_dash-layout").get_json()
+    guide, = components(root, "Dialog")
+    topics = list(components(guide["children"], "Details"))
+    assert {topic["data-page"] for topic in topics} == set(ROUTES)
+    assert all(list(components(topic["children"], "P")) for topic in topics)
+
+
+def test_analysis_is_explicit_and_optimiser_is_deferred(client):
+    page, _ = render_page(client, "/simulation-results")
+    button, = [item for item in components(page, "Button") if item.get("id") == "run-analysis"]
+    assert button["children"] == "Run analysis" and button["n_clicks"] == 0
+    page, _ = render_page(client, "/optimisation")
+    solver, = components(page, "Button")
+    assert solver["disabled"] and solver["children"] == "Run optimisation"

@@ -5,6 +5,7 @@ import dash_bootstrap_components as dbc
 from dash import dcc, html
 
 from config import APP_NAME
+from platform_guide import guide_content
 
 WORKSPACE = "Workspace"
 INPUTS = "Model inputs"
@@ -48,24 +49,12 @@ def sidebar():
 
 def guide():
     return html.Dialog([
-        html.Form(html.Button(icon("close"), title="Close guide"), method="dialog"),
-        html.H2("Platform guide", id="guide-title"),
-        html.P("Phase 4 connects household demand, solar generation and optional battery "
-               "storage. Refresh the tab to clear all simulation inputs."),
-        html.H3("Household Demand"),
-        html.P("Upload a CSV of interval energy or mean power. Choose the time zone "
-               "for local timestamps and check the detected interval. Charts use UTC. "
-               "The simulation uses the complete profile across all seasons."),
-        html.H3("Solar Resource"),
-        html.P("Enter coordinates and load weather from a provider or your CSV. "
-               "Change PV settings to recalculate generation. Download the UTC "
-               "intervals before leaving the page to keep your results."),
-        html.H3("Battery Storage and Simulation Results"),
-        html.P("Enable storage to compare with PV alone. Open Simulation Results "
-               "to review grid exchange, battery losses and solar coverage. Use "
-               "historical inputs covering the same dates."),
-        html.H3("Saved Scenarios"),
-        html.P("Inspect the proposed scenario table. It contains no records."),
+        html.Div([
+            html.Form(html.Button(icon("close"), title="Close guide"), method="dialog"),
+            html.H2("Platform guide", id="guide-title"),
+            html.P("Choose a section to see its inputs, calculations and limits."),
+        ], className="guide-head"),
+        html.Div(guide_content(), className="guide-topics"),
     ], id="guide", **{"aria-labelledby": "guide-title"})
 
 

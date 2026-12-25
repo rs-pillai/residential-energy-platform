@@ -52,7 +52,7 @@ def test_integrated_profile_storage_dispatch_and_export(profiles):
     assert EnergySeries.model_validate_json(pv).kwh == (2, 2)
     battery = invoke("battery-status.children", ["on"], 5, 0, 0, 100, 3, 3, 90, 80)
     settings = battery["sideUpdate"]["balance-battery"]["data"]
-    page = invoke("balance-output.children", [], load, pv, settings)["response"]
+    page = invoke("balance-output.children", 1, [], load, pv, settings, None, None)["response"]
     assert "Battery state of charge" in str(page)
     assert "PV alone" in str(page)
     download = invoke("balance-download.data", 1, [], load, pv, settings)
@@ -69,11 +69,11 @@ def test_integrated_profile_storage_dispatch_and_export(profiles):
 def test_invalid_battery_blocks_run_and_disabling_restores_baseline(profiles):
     invalid = invoke("battery-status.children", ["on"], 5, 0, 10, 100, 3, 3, 90, 80)
     settings = invalid["sideUpdate"]["balance-battery"]["data"]
-    page = invoke("balance-output.children", [], *profiles, settings)
+    page = invoke("balance-output.children", 1, [], *profiles, settings, None, None)
     assert "Initial charge" in str(page) and "Graph" not in str(page)
     disabled = invoke("battery-status.children", [], 5, 0, 10, 100, 3, 3, 90, 80)
     assert disabled["sideUpdate"]["balance-battery"]["data"] is None
-    page = invoke("balance-output.children", [], *profiles, None)
+    page = invoke("balance-output.children", 1, [], *profiles, None, None, None)
     assert "PV alone" in str(page) and "Battery state of charge" not in str(page)
 
 
@@ -87,7 +87,7 @@ def test_invalid_replacement_and_clear(profiles):
         assert retained["response"][key + "-retained"]["hidden"] is False
         cleared = invoke(key + "-retained.hidden", 1, None, payload)
         assert cleared["sideUpdate"]["balance-" + key]["data"] is None
-    assert "Graph" not in str(invoke("balance-output.children", [], None, profiles[1], None))
+    assert "Graph" not in str(invoke("balance-output.children", 1, [], None, profiles[1], None, None, None))
 
 
 def test_malformed_store_or_unknown_policy_is_rejected(profiles):
@@ -95,3 +95,42 @@ def test_malformed_store_or_unknown_policy_is_rejected(profiles):
         run_balance("{}", profiles[1], None, [])
     with pytest.raises(ValueError, match="alignment policy"):
         run_balance(*profiles, None, ["guess"])
+
+
+def test_explicit_run_and_period_billing(profiles):
+    tariff = invoke("tariff-status.children", ["on"], 0, 30, 5, 45, "GBP", "UTC", None, None,
+                    *(["Daily", None, None, None, None]*3))["sideUpdate"]["active-tariff"]["data"]
+    costs = invoke("costs-status.children", ["on"], 1000, 0, 0, 0, 0, 0, 0, 0, 0, 12, 0, 10,
+                   2026, 20, 4, None, tariff)["sideUpdate"]["active-costs"]["data"]
+    before = invoke("balance-output.children", 0, [], *profiles, None, tariff, costs)
+    assert "Select Run analysis" in str(before) and "Graph" not in str(before)
+    page = invoke("balance-output.children", 1, [], *profiles, None, tariff, costs)
+    assert "Bill breakdown" in str(page) and "one full year" in str(page)
+    assert "Net present value" not in str(page)
+    csv = invoke("bills-download.data", 1, [], *profiles, None, tariff, costs)
+    frame = pd.read_csv(StringIO(csv["response"]["bills-download"]["data"]["content"]))
+    assert frame.bill_saving.sum() == pytest.approx(.35)
+    assert frame.grid_bill.sum() == pytest.approx(.60 + .45/24)
+    invalid = invoke("balance-output.children", 1, [], *profiles, None, None, costs)
+    assert "Enable Electricity Tariffs" in str(invalid) and "Graph" not in str(invalid)
+
+
+def test_complete_year_grid_matches_cash_flow_download():
+    from datetime import UTC, datetime
+
+    def profile(source):
+        return EnergySeries(start=datetime(2023,1,1,tzinfo=UTC), minutes=60, source=source,
+                            description="test", kwh=(1,)*8760).model_dump_json()
+
+    tariff = invoke("tariff-status.children", ["on"], 1, 30, 5, 0, "GBP", "UTC", None, None,
+                    "Daily", "00:00", "12:00", 10, 0,
+                    *(["Daily", None, None, None, None]*2))["sideUpdate"]["active-tariff"]["data"]
+    costs = invoke("costs-status.children", ["on"], 2000, 0, 0, 0, 0, 0, 0, 0, 0, 12, 0, 10,
+                   2023, 2, 0, None, tariff)["sideUpdate"]["active-costs"]["data"]
+    inputs = (1, [], profile("Demand"), profile("CSV"), None, tariff, costs)
+    result = invoke("balance-output.children", *inputs)
+    assert "AgGrid" in str(result) and "£1,504.00" in str(result)
+    csv = invoke("cash-download.data", *inputs)
+    frame = pd.read_csv(StringIO(csv["response"]["cash-download"]["data"]["content"]))
+    assert frame.net_cash.tolist() == pytest.approx([-2000, 1752, 1752])
+    assert frame.cumulative_pv.iloc[-1] == pytest.approx(1504)

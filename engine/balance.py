@@ -121,7 +121,13 @@ class Balance:
 def simulate(demand: EnergySeries, pv: EnergySeries, battery: Battery | None = None,
              *, overlap_only: bool = False) -> Balance:
     """Serve demand first, charge from surplus and discharge only to cover deficits."""
-    f = align(demand, pv, overlap_only=overlap_only)
+    return dispatch(align(demand, pv, overlap_only=overlap_only), battery)
+
+
+def dispatch(aligned: pd.DataFrame, battery: Battery | None,
+             opening_kwh: float | None = None) -> Balance:
+    """Dispatch another reference year with optional carried inventory."""
+    f = aligned[["minutes", "demand_kwh", "pv_kwh"]].copy()
     direct = np.minimum(f.demand_kwh, f.pv_kwh)
     deficit = f.demand_kwh - direct
     surplus = f.pv_kwh - direct
@@ -134,6 +140,10 @@ def simulate(demand: EnergySeries, pv: EnergySeries, battery: Battery | None = N
         low = battery.capacity_kwh * battery.min_pct / 100
         high = battery.capacity_kwh * battery.max_pct / 100
         soc = battery.capacity_kwh * battery.initial_pct / 100
+        if opening_kwh is not None:
+            if not low <= opening_kwh <= high:
+                raise ValueError("Opening inventory lies outside the battery limits.")
+            soc = opening_kwh
         eta_c, eta_d = battery.charge_pct / 100, battery.discharge_pct / 100
         # Attribute opening inventory first so it never counts as this period's solar.
         initial_ac = (soc - low) * eta_d

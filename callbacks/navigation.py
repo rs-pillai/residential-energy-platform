@@ -22,12 +22,20 @@ def register_callbacks(app):
 
     # A native dialog handles focus, keyboard navigation and Escape in the browser.
     app.clientside_callback(
-        """function () {
-            document.getElementById("guide").showModal();
+        """function (clicks, path) {
+            const guide = document.getElementById("guide");
+            const topics = guide.querySelector(".guide-topics");
+            let active;
+            for (const entry of topics.querySelectorAll("details")) {
+                entry.open = entry.dataset.page === path;
+                if (entry.open) active = entry;
+            }
+            guide.showModal();
+            topics.scrollTop = active ? active.offsetTop - topics.offsetTop : 0;
             return window.dash_clientside.no_update;
         }""",
         Output("guide", "open"),
-        Input("open-guide", "n_clicks"),
+        Input("open-guide", "n_clicks"), State("url", "pathname"),
         prevent_initial_call=True,
     )
 
