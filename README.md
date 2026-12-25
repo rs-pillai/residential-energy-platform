@@ -6,6 +6,11 @@ A Python and Plotly Dash workspace for residential techno-economic modelling.
 library.** The optimiser compares actual equipment offers under the existing
 self-consumption controller. Scenarios can be exported and restored offline.
 
+The [SolarLab user and methods guide](output/pdf/SolarLab_User_and_Methods_Guide.pdf)
+covers all ten pages, input units, calculations and worked examples. For a first
+run, start on page 3. To check how many designs the optimiser evaluates and
+verify the winning NPV, see pages 17 to 23.
+
 ## Launch on macOS
 
 Open Terminal and run these commands.
