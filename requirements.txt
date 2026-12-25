@@ -6,4 +6,6 @@ plotly==7.3.0
 numpy==2.5.5
 pandas==3.1.2
 pydantic==2.14.4
+pvlib==0.16.2
+requests==2.34.2
 pytest==9.2.0

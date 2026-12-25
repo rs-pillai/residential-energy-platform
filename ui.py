@@ -50,12 +50,16 @@ def guide():
     return html.Dialog([
         html.Form(html.Button(icon("close"), title="Close guide"), method="dialog"),
         html.H2("Platform guide", id="guide-title"),
-        html.P("Household Demand is available in Phase 2. Other modelling modules "
+        html.P("Phase 3 covers Household Demand and Solar Resource. Other modules "
                "are still planned."),
         html.H3("Household Demand"),
         html.P("Upload a CSV of interval energy or mean power. Choose the time zone "
                "for local timestamps and check the detected interval. Charts use UTC. "
                "Leaving the page clears the upload."),
+        html.H3("Solar Resource"),
+        html.P("Enter coordinates and load weather from a provider or your CSV. "
+               "Change PV settings to recalculate generation. Download the UTC "
+               "intervals before leaving the page to keep your results."),
         html.H3("Analysis"),
         html.P("These pages describe the questions that simulation, sensitivity "
                "analysis and optimisation will address."),

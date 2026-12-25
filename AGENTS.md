@@ -2,7 +2,7 @@
 
 ## Current scope
 
-Phase 2 covers Household Demand only. Keep planned features
+Phase 3 adds Solar Resource and PV generation to Household Demand. Keep planned features
 labelled **Not implemented** until they work end to end. Never use invented
 financial metrics, time series or simulation results in the interface. Stop
 at each requested milestone for review. The roadmap is planning guidance.
@@ -42,6 +42,21 @@ at each requested milestone for review. The roadmap is planning guidance.
   Regression tests must verify energy conservation across UTC hour and day
   boundaries, offset changes, time-step validation and invalid replacement files.
 
+## Solar resource contract
+
+- Keep provider requests and decoding in `services/solar.py`. Only contact
+  the chosen provider after an explicit button press. Keep the ERA5 archive,
+  PVGIS typical year and local CSV distinct. Never substitute another source.
+- Use UTC interval starts, preserve leap days and apply each provider's time
+  convention exactly once. Record the irradiance offset for PVGIS. Never align
+  a typical year with historical household readings without an explicit policy.
+- Keep `engine/solar.py` independent of Dash and network access. Preserve kWp
+  DC nameplate power, net DC kW, AC kW and interval AC kWh separately. Test
+  temperature effects, orientation, losses, clipping, energy closure, changes
+  of year, bad files and provider failures. Use offline provider fixtures.
+- Keep browser data transient. Clear previous results when the site or source
+  changes. Keep demand matching and battery dispatch outside this phase.
+
 ## Modelling conventions
 
 - Specify units in field names, data dictionaries and UI labels. Use kW for
@@ -80,11 +95,13 @@ at each requested milestone for review. The roadmap is planning guidance.
 1. **Foundation** — Dash shell, navigation, module scope, environment and tests.
 2. **Household Demand** — CSV import, Pydantic validation, energy conservation,
    normalisation and interactive charts. Stop for review before adding generation.
-3. **Energy balance** — validate PV production and grid exchange against small
+3. **Solar Resource and PV generation** — weather inputs, fixed-tilt PV,
+   inverter limits, interval exports and interactive plots. Stop for review.
+4. **Energy balance** — validate demand alignment and grid exchange against small
    reference cases, then introduce battery dispatch and losses.
-4. **Economics** — introduce tariffs and baseline bills, then costs and discounted
+5. **Economics** — introduce tariffs and baseline bills, then costs and discounted
    cash flows. Expose verified results with Plotly and Dash AG Grid.
-5. **Reproducible scenarios** — save versioned inputs, run metadata and results.
+6. **Reproducible scenarios** — save versioned inputs, run metadata and results.
    Verify reloads and comparisons.
-6. **Analysis** — add sensitivity studies, then optimisation with documented
+7. **Analysis** — add sensitivity studies, then optimisation with documented
    bounds, objectives and feasibility checks. Benchmark before expanding scope.

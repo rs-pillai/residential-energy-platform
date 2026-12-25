@@ -76,9 +76,9 @@ def test_route_content(client, path, name):
     assert [h["children"] for h in components(page, "H1")] == [heading]
     labels = [span["children"] for span in components(page, "Span")]
     if path == "/":
-        assert labels.count("Available") == 1
-        assert labels.count("Not implemented") == 5
-    elif path == "/household-demand":
+        assert labels.count("Available") == 2
+        assert labels.count("Not implemented") == 4
+    elif path in ("/household-demand", "/solar-resource"):
         assert "Not implemented" not in labels
         assert len(list(components(page, "Upload"))) == 1
     else:
@@ -98,7 +98,7 @@ def test_scenarios_start_empty(client):
     assert grid["rowData"] == []
 
 
-@pytest.mark.parametrize("asset", ["style.css", "demand.css", "icons.css", "house.svg", "solar.svg"])
+@pytest.mark.parametrize("asset", ["style.css", "demand.css", "solar.css", "icons.css", "house.svg", "solar.svg"])
 def test_local_assets(client, asset):
     with client.get(f"/assets/{asset}") as response:
         assert response.status_code == 200

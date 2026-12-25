@@ -5,6 +5,7 @@ from dash import Dash, dcc, html
 
 from callbacks.demand import register_callbacks as register_demand_callbacks
 from callbacks.navigation import register_callbacks
+from callbacks.solar import register_callbacks as register_solar_callbacks
 from config import APP_NAME, HOST, PORT
 from ui import guide, icon, sidebar
 
@@ -30,6 +31,7 @@ app.layout = html.Div([
 ], id="shell")
 register_callbacks(app)
 register_demand_callbacks(app)
+register_solar_callbacks(app)
 
 if __name__ == "__main__":
     app.run(host=HOST, port=PORT, debug=False)

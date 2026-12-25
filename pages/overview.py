@@ -14,7 +14,7 @@ def layout(**kwargs):
     # Wait until all other pages have been discovered before building the cards.
     return html.Div([
         html.Section([
-            html.Div("Phase 2 · Household demand", className="phase"),
+            html.Div("Phase 3 · Solar generation", className="phase"),
             html.H1("Solar PV & Battery Storage"),
             html.P("A techno-economic modelling platform for residential energy systems."),
         ], className="hero"),
