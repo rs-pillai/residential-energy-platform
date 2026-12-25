@@ -2,7 +2,7 @@
 
 ## Current scope
 
-Phase 5 covers electricity billing and investment analysis. Keep planned features
+Phase 6 covers one-at-a-time sensitivity analysis. Keep planned features
 labelled **Not implemented** until they work end to end. Never use invented
 financial metrics, time series or simulation results in the interface. Stop
 at each requested milestone for review. The roadmap is planning guidance.
@@ -89,6 +89,18 @@ at each requested milestone for review. The roadmap is planning guidance.
 - Keep Run optimisation disabled until solver behaviour is implemented and
   benchmarked. Run analysis evaluates exactly one configuration.
 
+## Sensitivity contract
+
+- Keep the study panel mounted across routes. Invalidate results on edits and
+  ignore late responses from earlier input revisions. Keep studies transient.
+- Validate each level using the same schemas and model functions as Run
+  analysis. Include the current value once. Keep the reference immutable and
+  compare identical dates. Reuse the loaded weather without network calls.
+- Hold quotes fixed across size changes and keep time-of-use overrides fixed
+  in standard-rate sweeps. Document assumptions, units and coverage in the UI.
+- Test against single-run results, clipping, storage limits, costs, invalid
+  ranges, incomplete years and exported rows. Never infer an optimum.
+
 ## Modelling conventions
 
 - Specify units in field names, data dictionaries and UI labels. Use kW for
@@ -133,8 +145,8 @@ at each requested milestone for review. The roadmap is planning guidance.
    reference cases, then introduce battery dispatch and losses. Stop for review.
 5. **Economics** — introduce tariffs and baseline bills, then costs and discounted
    cash flows. Expose verified results with Plotly and Dash AG Grid. Stop for review.
-6. **Optimisation** — agree objectives, feasible size ranges and cost models.
+6. **Sensitivity analysis** — controlled one-at-a-time studies and comparisons.
+7. **Optimisation** — agree objectives, feasible size ranges and cost models.
    Benchmark the solver against known optima before enabling recommendations.
-7. **Reproducible scenarios** — save versioned inputs, run metadata and results.
+8. **Reproducible scenarios** — save versioned inputs, run metadata and results.
    Verify reloads and comparisons.
-8. **Sensitivity analysis** — introduce controlled parameter sweeps and comparisons.

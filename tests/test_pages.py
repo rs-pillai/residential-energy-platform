@@ -76,11 +76,13 @@ def test_route_content(client, path, name):
     assert [h["children"] for h in components(page, "H1")] == [heading]
     labels = [span["children"] for span in components(page, "Span")]
     if path == "/":
-        assert labels.count("Available") == 6
-        assert labels.count("Not implemented") == 2
+        assert labels.count("Available") == 7
+        assert labels.count("Not implemented") == 1
     elif path in ("/battery-storage", "/simulation-results", "/electricity-tariffs", "/costs-and-finance"):
         assert "Not implemented" not in labels
         assert list(components(page, "Checklist"))
+    elif path == "/sensitivity-analysis":
+        assert page["props"]["id"] == "sensitivity-heading"
     elif path in ("/household-demand", "/solar-resource"):
         assert "Not implemented" not in labels
         key = "demand" if path == "/household-demand" else "solar"
@@ -103,7 +105,7 @@ def test_scenarios_start_empty(client):
     assert grid["rowData"] == []
 
 
-@pytest.mark.parametrize("asset", ["style.css", "demand.css", "solar.css", "balance.css", "economics.css", "icons.css", "house.svg", "solar.svg"])
+@pytest.mark.parametrize("asset", ["style.css", "demand.css", "solar.css", "balance.css", "economics.css", "sensitivity.css", "icons.css", "house.svg", "solar.svg"])
 def test_local_assets(client, asset):
     with client.get(f"/assets/{asset}") as response:
         assert response.status_code == 200
@@ -130,7 +132,8 @@ def test_analysis_is_explicit_and_optimiser_is_deferred(client):
 def test_source_controls_are_mounted_once_outside_route_content(client):
     shell = client.get("/_dash-layout").get_json()
     main, = components(shell, "Main")
-    router, demand, solar = main["children"]
+    router, demand, solar, sensitivity = main["children"]
+    assert sensitivity["props"]["id"] == "sensitivity-panel"
     assert not list(components(router, "Upload"))
     for key, panel in (("demand", demand), ("solar", solar)):
         assert panel["props"]["id"] == key + "-panel"

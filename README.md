@@ -2,8 +2,8 @@
 
 A Python and Plotly Dash workspace for residential techno-economic modelling.
 
-**Phase 5 adds electricity bills and discounted investment analysis** to
-the demand, PV and storage model. Sensitivity analysis, optimisation and
+**Phase 6 adds one-at-a-time sensitivity analysis** for demand, generation,
+storage, electricity prices and investment assumptions. Optimisation and
 saved scenarios remain unimplemented.
 
 ## Launch on macOS
@@ -410,6 +410,40 @@ is `−110 + 100/1.1 + 100/1.1²`, approximately £63.55. Both paybacks occur
 in year two. Other tests cover signed rates, midnight bands, clock changes,
 leap years, replacement timing, opening inventory, invalid inputs and CSVs.
 
+## Phase 6 · Sensitivity analysis
+
+Open [Sensitivity Analysis](http://127.0.0.1:8050/sensitivity-analysis) with
+demand and historical weather loaded in this tab. Enable any optional inputs
+on the battery, tariff and cost pages first. There is no need to run a separate
+simulation first. Choose the same coverage policy on both pages to compare them.
+
+1. Choose one of 22 parameters and enter a minimum and maximum in the
+   displayed unit. Suggested bounds start around the current setting.
+   For **Demand scale**, 100% preserves every original reading.
+2. Choose 2–21 points. **Run sensitivity** evaluates evenly spaced inputs
+   including the endpoints, plus the exact current configuration once if
+   needed. For example, 80–120% with five points gives 80, 90, 100, 110
+   and 120%. A range of 50–80% also includes 100% as a separate reference.
+3. Select a response metric. The chart and sortable table use the same
+   computed cases. Changes are test minus current, in percentage points for
+   ratios. Missing denominators produce gaps or dashes. **Download study CSV**
+   includes all metrics, reference flags, input unit, UTC coverage with
+   exclusive end, currency, price year and project duration when applicable.
+
+The engine reruns dispatch over the same period for every case. PV sweeps
+recompute AC generation from the loaded weather and retain inverter clipping.
+Equipment quotes and other power limits stay fixed during capacity sweeps.
+Battery charge limits expressed as percentages still refer to nominal capacity.
+Standard rate sweeps preserve time-of-use overrides. Bills cover the actual
+period. Cost sweeps and NPV require tariffs, investment settings and one
+complete local year. A change in an installed quote affects year-zero cost,
+leaving maintenance and replacement assumptions unchanged.
+
+This is a deterministic comparison. It does not estimate probabilities, vary
+multiple assumptions jointly or recommend a system size. Runs leave the
+original inputs unchanged. Changing study inputs invalidates old results,
+including a run still in progress. Download before refreshing or closing the tab.
+
 ## How a page opens
 
 1. Running `app.py` creates a Dash application. Its underlying Flask server
@@ -418,7 +452,10 @@ leap years, replacement timing, opening inventory, invalid inputs and CSVs.
 2. A **layout** is a tree of Python component objects. For example, `html.H1`
    becomes a heading. Dash sends the tree as JSON and the browser renders it.
    The sidebar sits outside `dash.page_container`, so it stays on screen as
-   the content changes.
+   the content changes. Demand, solar and sensitivity also register an
+   `input_panel` mounted once beside the page container. The route heading
+   selects the visible panel through CSS. This preserves uploads, form values
+   and charts while navigating, without saving files to disk.
 3. Select **Household Demand**. Its Bootstrap `NavLink` changes the address
    to `/household-demand`. Dash Pages finds the matching layout in the registry
    and updates the page container. The same address works on a fresh browser load.
@@ -448,6 +485,11 @@ leap years, replacement timing, opening inventory, invalid inputs and CSVs.
 | `callbacks/economics.py` | Renders the forms, tariff preview, bills, cash flow chart, grid and CSVs. |
 | `assets/economics.css` | Styles the pricing controls, analysis buttons, financial tables and guide. |
 | `tests/test_economics.py` | Checks time-of-use pricing, calendar boundaries and numerical investment cases. |
+| `engine/sensitivity.py` | Validates ranges, builds isolated cases and compares responses against the reference. |
+| `services/sensitivity.py` | Checks the current profiles, weather, system and optional settings for a study. |
+| `callbacks/sensitivity.py` | Suggests ranges, runs studies, discards stale results and builds the plot, table and CSV. |
+| `assets/sensitivity.css` | Lays out study controls and comparison metrics on large and small screens. |
+| `tests/test_sensitivity.py` | Checks reference parity, clipping, battery sizing, pricing, NPV and invalid cases. |
 | `callbacks/__init__.py` | Identifies the Python package for UI event handlers. |
 | `callbacks/navigation.py` | Updates the breadcrumb, toggles the narrow-screen drawer and opens the guide. |
 | `callbacks/demand.py` | Handles uploads, clear actions, validation feedback, summary metrics and Plotly charts. |
@@ -501,7 +543,7 @@ in each page file because Dash uses it during discovery.
 | `electricity_tariffs.py` | `/electricity-tariffs` | Edits standard prices, time bands, validity and standing charges. |
 | `costs_and_finance.py` | `/costs-and-finance` | Edits expenditure, replacements and real financial assumptions. |
 | `simulation_results.py` | `/simulation-results` | Runs energy, bill and investment analysis. |
-| `sensitivity_analysis.py` | `/sensitivity-analysis` | Describes baseline comparisons and parameter variation. |
+| `sensitivity_analysis.py` | `/sensitivity-analysis` | Runs a parameter sweep and compares cases with the current system. |
 | `optimisation.py` | `/optimisation` | Shows the planned optimiser and its disabled run control. |
 | `saved_scenarios.py` | `/saved-scenarios` | Displays an empty Dash AG Grid with proposed columns. |
 

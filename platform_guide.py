@@ -106,9 +106,21 @@ def guide_content():
                "charges and credits in major currency units. Scroll or sort the annual table and download the "
                "cash flow CSV for full precision.")),
         topic("/sensitivity-analysis", "Sensitivity Analysis",
-              ("Planned section", "Automated parameter sweeps are not implemented. They will need a reference "
-               "configuration, parameter ranges and a response such as NPV or grid import. For a manual check, "
-               "change one assumption, rerun analysis and compare downloads for identical dates.")),
+              ("Set up a study", "Load demand and matching historical weather in this tab. Enable the battery, "
+               "tariff or investment settings you want to include. Run sensitivity uses those inputs directly. "
+               "Use the same coverage option as Run analysis to compare reference values."),
+              ("Choose a range", "Change one assumption at a time. Use the displayed unit and 2–21 evenly spaced "
+               "points including the endpoints. For example, 80 to 120 with five points scales every demand "
+               "interval to 80%, 90%, 100%, 110% and 120%. The study adds your current value if needed."),
+              ("What stays fixed", "PV changes recalculate generation from the loaded weather. Larger equipment "
+               "keeps the existing quote and other power limits. Battery reserve and initial charge stay fixed "
+               "as percentages. Standard tariff changes leave time bands untouched. These comparisons isolate "
+               "one assumption and cannot identify an optimal equipment size."),
+              ("Read the results", "The dotted line marks your current setting. Choose a metric to update the "
+               "plot and table. Change means test minus current, in percentage points for ratios. Bills cover "
+               "the displayed dates. NPV requires tariffs, costs and one full local year. Undefined values "
+               "appear as gaps or dashes. Download study CSV includes all metrics. Editing inputs clears the "
+               "comparison and leaves your original configuration available for another run.")),
         topic("/optimisation", "Optimisation",
               ("Planned section", "Run optimisation is disabled. The next phase will need a defined objective, "
                "equipment choices, size-dependent costs and operating constraints. Run analysis evaluates one "

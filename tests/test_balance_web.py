@@ -129,3 +129,35 @@ def test_complete_year_grid_matches_cash_flow_download():
     frame = pd.read_csv(StringIO(csv["response"]["cash-download"]["data"]["content"]))
     assert frame.net_cash.tolist() == pytest.approx([-2000, 1752, 1752])
     assert frame.cumulative_pv.iloc[-1] == pytest.approx(1504)
+
+
+def test_sensitivity_run_metric_switch_and_csv(profiles):
+    weather = invoke("solar-weather.data", 1, "CSV", 54, -6, 2024, encode(WEATHER), "weather.csv", None)
+    payload = weather["response"]["solar-weather"]["data"]
+    result = invoke("sweep-answer.data", 1, {"version": 7}, "load.scale", 50, 150, 3, [], *profiles,
+                    None, None, None, payload, *PV)["response"]["sweep-answer"]["data"]
+    assert result["revision"] == 7
+    study = result["study"]
+    options = invoke("sweep-results.hidden", study)["response"]
+    assert not options["sweep-results"]["hidden"]
+    assert options["sweep-metric"]["value"] == "import_kwh"
+    assert "npv" not in str(options)
+    view = invoke("sweep-view.children", "demand_kwh", study)
+    assert "Graph" in str(view) and "AgGrid" in str(view)
+    download = invoke("sweep-download.data", 1, study)
+    frame = pd.read_csv(StringIO(download["response"]["sweep-download"]["data"]["content"]))
+    assert frame.reference.tolist() == [False, True, False]
+    assert frame.demand_kwh.tolist() == [1, 2, 3]
+    assert frame.import_kwh.tolist() == [0, 1, 2]
+    assert frame.start_utc.iloc[0] == "2024-06-01T11:00:00+00:00"
+    assert frame.npv.isna().all()
+
+
+def test_sensitivity_error_hides_results():
+    response = invoke("sweep-answer.data", 1, {"version": 1}, "load.scale", 0, 150, 3, [],
+                      None, None, None, None, None, None, *PV)
+    error = response["response"]["sweep-answer"]["data"]["study"]
+    for invalid in (error, "{}", None):
+        assert invoke("sweep-results.hidden", invalid)["response"]["sweep-results"]["hidden"]
+        assert invoke("sweep-view.children", "bill", invalid)["response"]["sweep-view"]["children"] is None
+    assert "Household Demand" in error["error"]

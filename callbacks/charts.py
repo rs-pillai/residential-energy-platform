@@ -7,7 +7,8 @@ def chart(title, note, figure, unit, size="breakdown"):
     figure.update_layout(
         template="plotly_white", margin=dict(l=8, r=10, t=8, b=8),
         font=dict(family="system-ui", color="#455874"), hovermode="x unified",
-        yaxis=dict(title=unit, rangemode="tozero", gridcolor="#e6edf6", automargin=True),
+        yaxis=dict(title=unit, rangemode=figure.layout.yaxis.rangemode or "tozero",
+                   gridcolor="#e6edf6", automargin=True),
         xaxis=dict(automargin=True, showgrid=False),
         legend=dict(orientation="h", y=1.02, yanchor="bottom"),
     )
