@@ -1,4 +1,4 @@
-"""Household demand controls. The upload itself lives only on this page."""
+"""Household demand controls. The panel stays mounted within the current tab."""
 
 from calendar import month_abbr
 
@@ -6,14 +6,9 @@ import dash
 from dash import dcc, html
 
 from config import APP_NAME
-from ui import INPUTS, icon, retained_input
+from ui import INPUTS, icon
 
 NAME = "Household Demand"
-dash.register_page(
-    __name__, path="/household-demand", name=NAME, title=f"{NAME} · {APP_NAME}",
-    order=2, group=INPUTS, icon="house", available=True,
-    summary="Upload a CSV and explore your load profile",
-)
 
 upload = dcc.Upload(
     id="demand-file",
@@ -83,17 +78,17 @@ season_controls = html.Section([
 ], className="season-controls")
 
 
-layout = html.Section([
+layout = html.Div([
     html.Div([
-        html.Div([
-            html.H1(NAME),
-            html.P("Validated intervals stay in this tab for Simulation Results until you clear the file or refresh."),
-        ]),
-        html.A([icon("folder"), "CSV template"], download="household-demand.csv",
-               href="data:text/csv;charset=utf-8,timestamp%2Cdemand_kwh%0A",
-               className="template-link", title="Download a header-only energy template"),
-    ], className="demand-title"),
-    retained_input("demand"),
+        html.H1(NAME),
+        html.P("Validated intervals stay in this tab for Simulation Results until you clear the file or refresh."),
+    ]),
+    html.A([icon("folder"), "CSV template"], download="household-demand.csv",
+           href="data:text/csv;charset=utf-8,timestamp%2Cdemand_kwh%0A",
+           className="template-link", title="Download a header-only energy template"),
+], id="demand-heading", className="demand-title")
+
+panel = html.Section([
     html.Div([
         html.Div([upload, settings], className="import-controls"),
         instructions,
@@ -109,4 +104,11 @@ layout = html.Section([
     dcc.Store(id="demand-hourly", storage_type="memory"),
     season_controls,
     dcc.Loading(html.Div(id="season-charts"), type="circle", color="#185bce", delay_show=200),
-], className="demand-page")
+], id="demand-panel", className="demand-page input-panel")
+
+dash.register_page(
+    __name__, path="/household-demand", name=NAME, title=f"{NAME} · {APP_NAME}",
+    order=2, group=INPUTS, icon="house", available=True,
+    summary="Upload a CSV and explore your load profile",
+    input_panel=panel,
+)

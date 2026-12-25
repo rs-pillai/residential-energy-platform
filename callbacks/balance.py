@@ -174,28 +174,7 @@ def display(clicks, selection, load, pv, settings, tariff, costs):
         return links, notice(exc, True)
 
 
-def register_retained_input(app, key, local_input):
-    """An empty form on a return visit can still have an active simulation input."""
-    store = "balance-" + key
-
-    @app.callback(Output(key + "-retained", "hidden"), Output(key + "-retained-text", "children"),
-                  Input(key + "-forget", "n_clicks"), local_input, Input(store, "data"))
-    def retained(clicks, local_data, payload):
-        if ctx.triggered_id == key + "-forget" and clicks:
-            set_props(store, {"data": None})
-            return True, ""
-        if local_data or not payload:
-            return True, ""
-        try:
-            return False, "Retained for simulation · " + source_detail(payload, "")
-        except ValueError as exc:
-            return False, str(exc)
-
-
 def register_callbacks(app):
-    register_retained_input(app, "demand", Input("demand-file", "filename"))
-    register_retained_input(app, "pv", Input("solar-weather", "data"))
-
     app.callback(Output("battery-status", "children"), Input("battery-enabled", "value"),
                  *[Input("battery-" + key, "value") for key in BATTERY_FIELDS])(configure)
 

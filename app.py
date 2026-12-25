@@ -33,7 +33,12 @@ app.layout = html.Div([
             icon("chevron"), html.Strong(id="current-page"),
             html.Button([icon("book"), "Platform guide"], id="open-guide"),
         ]),
-        html.Main(dash.page_container, id="content", tabIndex=-1),
+        html.Main([
+            dash.page_container,
+            # Dash Pages swaps the heading. Keep uploads and Plotly components
+            # mounted as siblings so returning never reloads a file or provider.
+            *[p["input_panel"] for p in dash.page_registry.values() if "input_panel" in p],
+        ], id="content", tabIndex=-1),
     ], className="workspace"),
     guide(),
 ], id="shell")

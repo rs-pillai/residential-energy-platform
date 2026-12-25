@@ -1,4 +1,4 @@
-"""Solar inputs and page-local storage. No weather requests on page load."""
+"""Solar inputs and tab-local storage. No weather requests on page load."""
 
 from datetime import UTC, datetime
 from urllib.parse import quote
@@ -8,14 +8,9 @@ from dash import dcc, html
 
 from config import APP_NAME
 from services.solar import COLUMNS
-from ui import INPUTS, retained_input
+from ui import INPUTS
 
 NAME = "Solar Resource"
-dash.register_page(
-    __name__, path="/solar-resource", name=NAME, title=f"{NAME} · {APP_NAME}",
-    order=3, group=INPUTS, icon="sun", available=True,
-    summary="Explore weather and model PV generation",
-)
 
 
 def number(key, label, unit, value, low, high):
@@ -29,7 +24,7 @@ def number(key, label, unit, value, low, high):
     ])
 
 
-def layout(**kwargs):
+def build_panel():
     weather = html.Section([
         html.H2("Weather source"),
         dcc.RadioItems(
@@ -64,7 +59,10 @@ def layout(**kwargs):
             html.P("UTC interval starts. Mean GHI, DNI and DHI in W/m², air temperature "
                    "in °C and wind in m/s. Use equal steps dividing each hour. UTF-8, up to 8 MiB."),
         ], id="solar-csv", hidden=True),
-        html.Button("Load weather", id="solar-load", className="choose-file"),
+        html.Div([
+            html.Button("Load weather", id="solar-load", className="choose-file"),
+            html.Button("Clear weather", id="solar-clear", className="template-link"),
+        ], className="weather-actions"),
     ], className="solar-panel")
 
     array = html.Section([
@@ -86,13 +84,6 @@ def layout(**kwargs):
     ], className="solar-panel")
 
     return html.Div([
-        html.Div([
-            html.Div([html.H1(NAME), html.P("Model AC generation. Results stay in this tab for simulation until you refresh or replace them.")]),
-            html.A("Weather CSV template", className="template-link",
-                   href="data:text/csv;charset=utf-8," + quote(",".join(COLUMNS) + "\n"),
-                   download="weather-template.csv"),
-        ], className="demand-title"),
-        retained_input("pv"),
         html.Div([weather, array], className="solar-panels"),
         html.Details([
             html.Summary("How generation is calculated"),
@@ -108,4 +99,20 @@ def layout(**kwargs):
                     type="dot", color="#185bce"),
         dcc.Loading(html.Div(id="solar-output", **{"aria-live": "polite"}), type="dot", color="#185bce"),
         dcc.Download(id="solar-download"),
-    ])
+    ], id="solar-panel", className="input-panel")
+
+
+layout = html.Div([
+    html.Div([html.H1(NAME), html.P("Model AC generation. Results stay in this tab for simulation until you refresh or replace them.")]),
+    html.A("Weather CSV template", className="template-link",
+           href="data:text/csv;charset=utf-8," + quote(",".join(COLUMNS) + "\n"),
+           download="weather-template.csv"),
+], id="solar-heading", className="demand-title")
+panel = build_panel()
+
+dash.register_page(
+    __name__, path="/solar-resource", name=NAME, title=f"{NAME} · {APP_NAME}",
+    order=3, group=INPUTS, icon="sun", available=True,
+    summary="Explore weather and model PV generation",
+    input_panel=panel,
+)

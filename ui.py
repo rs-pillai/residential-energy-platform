@@ -58,14 +58,6 @@ def guide():
     ], id="guide", **{"aria-labelledby": "guide-title"})
 
 
-def retained_input(key):
-    return html.Div([
-        html.Span(id=key + "-retained-text"),
-        dcc.Link("Simulation Results →", href="/simulation-results"),
-        html.Button("Clear retained input", id=key + "-forget", className="template-link"),
-    ], id=key + "-retained", className="retained-input", hidden=True)
-
-
 def module_card(page):
     available = page.get("available", False)
     description = [html.H3(page["name"]), html.P(page["summary"])]

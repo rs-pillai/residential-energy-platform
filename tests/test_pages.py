@@ -83,7 +83,9 @@ def test_route_content(client, path, name):
         assert list(components(page, "Checklist"))
     elif path in ("/household-demand", "/solar-resource"):
         assert "Not implemented" not in labels
-        assert len(list(components(page, "Upload"))) == 1
+        key = "demand" if path == "/household-demand" else "solar"
+        assert page["props"]["id"] == key + "-heading"
+        assert not list(components(page, "Upload"))
     else:
         assert labels.count("Not implemented") == 1
     assert not list(components(page, "Graph"))
@@ -123,3 +125,16 @@ def test_analysis_is_explicit_and_optimiser_is_deferred(client):
     page, _ = render_page(client, "/optimisation")
     solver, = components(page, "Button")
     assert solver["disabled"] and solver["children"] == "Run optimisation"
+
+
+def test_source_controls_are_mounted_once_outside_route_content(client):
+    shell = client.get("/_dash-layout").get_json()
+    main, = components(shell, "Main")
+    router, demand, solar = main["children"]
+    assert not list(components(router, "Upload"))
+    for key, panel in (("demand", demand), ("solar", solar)):
+        assert panel["props"]["id"] == key + "-panel"
+        assert [u["id"] for u in components(panel, "Upload")] == [key + "-file"]
+        assert key + "-clear" in [b.get("id") for b in components(panel, "Button")]
+    assert len(list(components(shell, "Upload"))) == 2
+    assert {s["id"] for s in components(main["children"], "Store")} >= {"solar-weather", "demand-hourly"}

@@ -37,7 +37,7 @@ def callback(key, values, changed=0):
 def upload(text, changed=0):
     payload = "data:text/csv;base64," + base64.b64encode(text.encode()).decode()
     return callback("..solar-weather.data...solar-status.children..",
-                    [1, "CSV", 54, -6, 2024, payload, "weather.csv"], changed)
+                    [1, "CSV", 54, -6, 2024, payload, "weather.csv", None], changed)
 
 
 def test_display_and_export_agree():
@@ -63,3 +63,9 @@ def test_changing_site_or_upload_clears_results():
 def test_export_control_can_be_absent_on_initial_load():
     export = app.callback_map["solar-download.data"]["inputs"][0]
     assert export["id"] == "solar-export" and export["allow_optional"]
+
+
+def test_clear_weather_removes_file_and_weather():
+    data = upload(CSV, changed=7)
+    assert data["solar-weather"]["data"] is None
+    assert data["solar-status"]["children"] is None

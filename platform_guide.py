@@ -17,8 +17,8 @@ def guide_content():
                "Choose a PV system, then optionally enable a battery, bills and investment analysis. "
                "Open Simulation Results and select Run analysis. For energy alone, leave bills and investment off."),
               ("Working in one tab", "Use the sidebar to change pages. Validated demand and PV intervals "
-               "stay in this tab. Returning to the source page shows the retained dates above the empty form. "
-               "Clear retained input removes just that profile. Reloading or closing the tab clears all inputs. "
+               "stay in this tab with the files, settings and charts. Clear file on Household Demand or "
+               "Clear weather on Solar Resource removes that input. Reloading or closing the tab clears all inputs. "
                "Your phone and Mac have separate sessions."),
               ("Privacy and downloads", "Files are processed in memory by the Dash server on your Mac. "
                "Online weather requests share coordinates when you click Load weather or Retry PVGIS. "
@@ -46,7 +46,7 @@ def guide_content():
               ("Array and output", "Enter DC nameplate kWp, inverter AC kW and tilt from horizontal. Azimuth runs "
                "clockwise from north through east 90°, south 180° and west 270°. pvlib uses an isotropic sky, "
                "Faiman temperature and PVWatts DC. Other DC losses apply before efficiency and clipping. "
-               "Output is AC energy for the loaded dates. Local shading is omitted. Download intervals before leaving.")),
+               "Output is AC energy for the loaded dates. Local shading is omitted. Download intervals before refreshing.")),
         topic("/battery-storage", "Battery Storage",
               ("Enable storage", "Leave the checkbox off for PV alone. Enter nominal kWh, charge and discharge "
                "limits in AC kW, one-way efficiencies and minimum, maximum and initial charge as percentages "

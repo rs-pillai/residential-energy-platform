@@ -26,9 +26,9 @@
   .balance-table { font-size: 13px; overflow-wrap: anywhere; }
 }
 
-.retained-input:not([hidden]) {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 16px;
-  padding: 14px 18px; border-radius: 12px; background: #e9f1ff; font-size: 14px;
-}
-.retained-input span { flex: 1 1 290px; overflow-wrap: anywhere; }
-.retained-input a { color: var(--blue); font-weight: 600; }
+/* The route heading and active panel must always change together. */
+.input-panel { display: none; }
+main:has(#demand-heading) #demand-panel,
+main:has(#solar-heading) #solar-panel { display: block; }
+.weather-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: auto; }
+.weather-actions button { flex: 1; margin: 0; justify-content: center; }

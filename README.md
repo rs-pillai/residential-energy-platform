@@ -82,12 +82,11 @@ The app cannot infer the physical meaning of a mislabeled column.
    (June–August) and **Winter** (December–February). **Edit months** lets
    you select any non-overlapping sets, including months across New Year.
    Unassigned months remain in **All months**. Your choices apply immediately
-   and reset when you leave or refresh the page.
+   and reset on a full browser refresh.
 
 The browser sends the file to the local Dash server for in-memory processing.
 The app does not save uploads to disk or Git. **Clear file** removes the
-active demand input. Navigating away drops the file and retains the validated
-energy vector in this tab for simulation.
+active demand input. Sidebar navigation preserves the file and charts in the current tab.
 
 ### Calculation conventions
 
@@ -180,7 +179,7 @@ Edit the system fields and press Enter or leave the field. Dash sends the
 validated weather stored in page memory back to the local Python callback.
 The service revalidates it and reruns the engine without fetching weather.
 Changing the location, source, year or file clears the previous weather.
-Navigating away clears the weather and retains the AC energy vector for simulation. **Download intervals** exports
+Navigation preserves loaded weather. **Clear weather** removes it and the associated PV output. **Download intervals** exports
 the weather, roof irradiance, estimated cell temperature, net DC, AC power,
 AC energy and clipped energy. Record the source, coordinates and settings
 separately for reproducibility.
@@ -253,9 +252,10 @@ print(generation.monthly_kwh, generation.yield_kwh_kwp)
 
 Use Dash links within the same tab. The application shell owns five memory
 stores outside the page container. Successful imports publish validated kWh
-vectors, a UTC start, interval length and a source description. The battery, tariff and investment pages publish their current settings. Files and detailed source charts are
-page-local. On returning to an empty input form, a banner identifies any
-retained profile. **Clear retained input** removes it. Replacing an input
+vectors, a UTC start, interval length and a source description. The battery, tariff and investment pages publish their current settings. The demand and solar panels remain mounted outside the page container.
+Dash Pages changes the heading and CSS shows the corresponding panel. Uploads,
+month filters, weather, PV settings and charts survive navigation without
+another weather request. **Clear file** and **Clear weather** act independently. Replacing an input
 with invalid data also clears it. A full refresh or closing the tab clears
 the simulation. Other tabs and devices are independent. No server-side user
 cache or scenario file is created.

@@ -93,10 +93,12 @@ def register_callbacks(app):
         Output("solar-weather", "data"), Output("solar-status", "children"),
         Input("solar-load", "n_clicks"), Input("solar-source", "value"),
         Input("solar-lat", "value"), Input("solar-lon", "value"), Input("solar-year", "value"),
-        Input("solar-file", "contents"), Input("solar-file", "filename"),
+        Input("solar-file", "contents"), Input("solar-file", "filename"), Input("solar-clear", "n_clicks"),
         prevent_initial_call=True, running=[(Output("solar-load", "disabled"), True, False)],
     )
-    def load(_, source, lat, lon, year, contents, filename):
+    def load(_, source, lat, lon, year, contents, filename, clear):
+        if ctx.triggered_id == "solar-clear":
+            set_props("solar-file", {"contents": None, "filename": None})
         if ctx.triggered_id != "solar-load":
             return None, None
         try:

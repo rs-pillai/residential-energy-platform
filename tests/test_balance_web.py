@@ -41,7 +41,7 @@ def encode(text):
 @pytest.fixture
 def profiles():
     load = invoke("demand-filename.children", encode(DEMAND), "load.csv", "UTC", "auto")
-    weather = invoke("solar-weather.data", 1, "CSV", 54, -6, 2024, encode(WEATHER), "weather.csv")
+    weather = invoke("solar-weather.data", 1, "CSV", 54, -6, 2024, encode(WEATHER), "weather.csv", None)
     solar = invoke("solar-output.children", weather["response"]["solar-weather"]["data"], *PV)
     return load["sideUpdate"]["balance-demand"]["data"], solar["sideUpdate"]["balance-pv"]["data"]
 
@@ -82,11 +82,6 @@ def test_invalid_replacement_and_clear(profiles):
     assert bad["sideUpdate"]["balance-demand"]["data"] is None
     invalid_pv = invoke("solar-output.children", None, *PV)
     assert invalid_pv["sideUpdate"]["balance-pv"]["data"] is None
-    for key, payload in zip(("demand", "pv"), profiles):
-        retained = invoke(key + "-retained.hidden", None, None, payload)
-        assert retained["response"][key + "-retained"]["hidden"] is False
-        cleared = invoke(key + "-retained.hidden", 1, None, payload)
-        assert cleared["sideUpdate"]["balance-" + key]["data"] is None
     assert "Graph" not in str(invoke("balance-output.children", 1, [], None, profiles[1], None, None, None))
 
 

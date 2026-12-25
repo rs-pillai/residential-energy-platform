@@ -16,7 +16,9 @@ at each requested milestone for review. The roadmap is planning guidance.
   shared components in `ui.py` and local visual assets in `assets/`.
 - Give each Dash Page its own module with a unique route, order, title and
   group. Generate navigation from the registry. Keep layouts free of file
-  access, long calculations and mutable session data.
+  access, long calculations and mutable session data. Mount the demand and solar
+  panels once in the browser shell. Test that navigation preserves both sets
+  of data, charts and controls and that clearing one leaves the other intact.
 - Put UI event handlers in `callbacks/`. Translate browser state into service
   requests and render responses. Avoid global mutable user data.
 - Put file access, persistence, provenance and orchestration in `services/`.
