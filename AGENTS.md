@@ -1,0 +1,77 @@
+# SolarLab development guide
+
+## Current scope
+
+Phase 1 ends with the reviewed application skeleton. Keep planned features
+labelled **Not implemented** until they work end to end. Never use invented
+financial metrics, time series or simulation results in the interface. Stop
+at each requested milestone for review. The roadmap is planning guidance.
+
+## Architecture
+
+- Use the existing `residential_solar_platform` Conda environment. Activate it
+  before running `python app.py`, `python -m pip` or `python -m pytest`.
+  Keep tested direct versions in `requirements.txt`.
+- Keep startup and persistent layout in `app.py`, web settings in `config.py`,
+  shared components in `ui.py` and local visual assets in `assets/`.
+- Give each Dash Page its own module with a unique route, order, title and
+  group. Generate navigation from the registry. Keep layouts free of file
+  access, long calculations and mutable session data.
+- Put UI event handlers in `callbacks/`. Translate browser state into service
+  requests and render responses. Avoid global mutable user data.
+- Put file access, persistence, provenance and orchestration in `services/`.
+  Services may call the engine. They must remain independent of Dash.
+- Keep `engine/` importable without the web app. Use typed Python functions,
+  Pydantic input schemas and explicit NumPy or Pandas data structures. Avoid
+  web imports, plotting, file reads and implicit environment settings in models.
+- Keep raw inputs in `data/`, versioned scenario definitions in `scenarios/`,
+  run outputs in `results/` and recomputable intermediates in `cache/`.
+  These directories are ignored except for their placeholders. Never commit
+  household records or credentials. Use small synthetic fixtures under tests.
+
+## Conventions for future models
+
+- Specify units in field names, data dictionaries and UI labels. Use kW for
+  power, kWp for PV nameplate capacity, kWh for energy and W/m² for irradiance.
+  Convert mean power using each interval's duration in hours.
+- Define timestamp semantics, time zone and interval boundaries. Use timezone-aware
+  timestamps and align in UTC. Apply tariffs in the stated local zone. Validate
+  gaps, duplicates, daylight saving transitions and leap years explicitly.
+- Record the measurement boundary and sign convention. Keep import and export,
+  charge and discharge as distinct non-negative flows. Account for losses once.
+  Document initial and terminal state of charge and enforce power and energy bounds.
+- Identify currency, price year, billing rules, analysis horizon, baseline and
+  discount basis. Keep real and nominal quantities consistent. State how
+  undefined ratios and incomplete data are handled. Keep rounding in the UI.
+- Record input sources and versions, units, assumptions, scenario schema version,
+  code revision, dependency versions and any random seeds with each future run.
+  Prefer deterministic models and explicit, reproducible solver settings.
+
+## Testing requirements
+
+- Run `python -m pytest -v` and `python -m pip check` before handoff. Report
+  commands, results and any skipped checks. Update the route tests with UI changes.
+- Check every edited page in a browser at desktop and narrow widths. Verify
+  direct navigation, active links, keyboard access, empty states and errors.
+- For new engine behaviour, add independent tests using hand-calculated cases,
+  conservation of energy, explicit numerical tolerances and boundary conditions.
+  Include zero loads, zero generation, full and empty storage, and variable
+  interval lengths when applicable. Check financial logic against a documented
+  reference calculation. Keep model tests runnable without a web server.
+- Use temporary directories for service tests. Test schema validation, failure
+  messages, save/load round trips and repeatability before enabling persistence.
+  Document any dependency, public interface or convention change in the README.
+
+## Proposed incremental roadmap
+
+1. **Foundation** — Dash shell, navigation, module scope, environment and tests.
+2. **Input contracts** — agree on units, time conventions and Pydantic schemas.
+   Validate household time series and data quality before adding generation.
+3. **Energy balance** — validate PV production and grid exchange against small
+   reference cases, then introduce battery dispatch and losses.
+4. **Economics** — introduce tariffs and baseline bills, then costs and discounted
+   cash flows. Expose verified results with Plotly and Dash AG Grid.
+5. **Reproducible scenarios** — save versioned inputs, run metadata and results.
+   Verify reloads and comparisons.
+6. **Analysis** — add sensitivity studies, then optimisation with documented
+   bounds, objectives and feasibility checks. Benchmark before expanding scope.

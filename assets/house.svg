@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 270">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#e4f1ff"/><stop offset=".18" stop-color="#cde7ff"/><stop offset=".8" stop-color="#f4faff"/>
+    </linearGradient>
+    <linearGradient id="fade">
+      <stop stop-color="#e4f1ff"/><stop offset="1" stop-color="#e4f1ff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="wall" x2=".1" y2="1">
+      <stop stop-color="#91b2d9"/><stop offset=".45" stop-color="#d1e2f6"/><stop offset="1" stop-color="#f0f7ff"/>
+    </linearGradient>
+    <linearGradient id="window" x2=".8" y2="1">
+      <stop stop-color="#183864"/><stop offset="1" stop-color="#699ccc"/>
+    </linearGradient>
+    <linearGradient id="pv" x2="1" y2=".6">
+      <stop stop-color="#2154ac"/><stop offset=".5" stop-color="#153978"/><stop offset="1" stop-color="#316bc0"/>
+    </linearGradient>
+    <linearGradient id="sun" x2="0" y2="1">
+      <stop stop-color="#ffbd42"/><stop offset="1" stop-color="#ffdb81"/>
+    </linearGradient>
+    <pattern id="cells" width="5" height="6" patternUnits="userSpaceOnUse">
+      <path d="M0 6V0h5" stroke="#a1d6ff" fill="none" stroke-width=".5"/>
+    </pattern>
+    <g id="tree">
+      <path fill="#65acac" d="M0 0C-42 0-8-97 0-97S41 0 0 0"/>
+      <path fill="#368995" d="M0 0V-97C7-97 41 0 0 0"/>
+      <path d="M0 9v-75m0 32-9-12m9 26 10-16" stroke="#24627a" stroke-width="2" fill="none"/>
+    </g>
+    <g id="bush">
+      <path fill="#5ab5a8" d="M0 0Q-4-21 12-19Q25-41 37-19Q54-18 53 0Z"/>
+      <path fill="#328e94" d="M10 0Q12-13 24-11Q34-25 44-14Q54-13 53 0Z"/>
+    </g>
+    <g id="glass">
+      <rect width="37" height="44" fill="url(#window)" stroke="#234776" stroke-width="3"/>
+      <path d="M1 32 31 1h5v9L2 43H1z" fill="#a4d5ff" opacity=".25"/>
+      <path d="M18 0v44" stroke="#234776" stroke-width="2.5"/>
+      <path d="M-3 46h43" stroke="white" stroke-width="3"/>
+    </g>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h600v270H0z"/>
+  <circle cx="134" cy="65" r="47" fill="#fff7d7" opacity=".35"/>
+  <circle cx="134" cy="65" r="32" fill="url(#sun)"/>
+  <path fill="white" opacity=".86" d="M50 88q7-10 22-8 17-26 38-4 21-2 24 12ZM436 49q5-12 23-10 20-30 46-4 15-3 30 14ZM278 27q5-8 16-6 15-18 29 1 11-1 14 5Z"/>
+  <path fill="#c7e3fa" d="M0 123Q88 88 229 150L385 134Q550 82 600 88V270H0Z"/>
+  <path fill="#aad3f4" d="M0 173Q103 95 263 137T600 117V270H0Z"/>
+  <path fill="#d5ecff" d="M0 182Q240 174 600 152V270H0Z"/>
+  <path fill="#b7ddfa" d="m30 216 283-79 270 61-267 72Z"/>
+  <path fill="#eef8ff" d="m71 206 243-65 241 53-235 65Z"/>
+  <path fill="#8bc2e4" d="m102 195 210-58 218 53-210 57Z"/>
+  <use href="#tree" transform="translate(122 181) scale(.72)"/>
+  <use href="#tree" transform="translate(157 176) scale(.94)"/>
+  <use href="#tree" transform="translate(515 174) scale(1.19)"/>
+  <use href="#tree" transform="translate(553 188) scale(.77)"/>
+  <use href="#bush" transform="translate(525 192) scale(1.1)"/>
+  <path fill="#699dcf" d="m132 191 162-55 222 48-186 56Z"/>
+  <!-- Walls and recessed glazing -->
+  <path fill="url(#wall)" d="m171 103 163 36v87l-163-41z"/>
+  <path fill="#fbfdff" d="m334 139 90-65 69 28v74l-159 50z"/>
+  <path fill="#d4e7fa" d="m334 155 90-70 69 31v-14l-69-28-90 65z"/>
+  <path fill="#7598c2" d="m171 180 163 41v7l-163-41Z"/>
+  <path fill="#b1cfe8" d="m334 221 159-50v7l-159 50Z"/>
+  <use href="#glass" transform="matrix(1 .24 0 1 187 131)"/>
+  <use href="#glass" transform="matrix(1 .24 0 1 232 142)"/>
+  <path fill="#203f6f" d="m284 151 30 7v58l-30-8Z"/>
+  <path fill="#547da9" d="m287 154 24 6v55l-24-6Z"/>
+  <path d="M291 181v8" stroke="white" stroke-width="2"/>
+  <path fill="#f2f8ff" d="m284 208 31 8-19 7-32-9Z"/>
+  <path fill="#86aacc" d="m264 214 32 9v4l-32-9Z"/>
+  <g transform="matrix(1 -.31 0 1 402 144)">
+    <use href="#glass"/><use href="#glass" x="40"/>
+  </g>
+  <path fill="#2e5281" d="m413 109 20-6v16l-20 6Z"/>
+  <path d="m415 113 16-5m-16 9 16-5m-16 9 16-5" stroke="#91b5d9"/>
+  <!-- Exterior battery cabinet -->
+  <path d="M372 158v-12l21-6v42l6-2" stroke="#53729d" stroke-width="2" fill="none"/>
+  <path fill="#a2bbda" d="m353 161 9 4v45l-9-4Z"/>
+  <path fill="#dcedff" d="m353 161 27-8 9 4-27 8Z"/>
+  <path fill="#fff" stroke="#94b7db" d="m362 165 27-8v45l-27 8Z"/>
+  <path fill="#2783db" d="m377 173-8 13 5-2-1 8 8-13-5 2Z"/>
+  <path d="m369 199 6-2" stroke="#20bb93" stroke-width="2"/>
+  <!-- Roof and two banks of modules -->
+  <path fill="#172f54" d="m153 111 181 39 90-73 85 30v-7l-85-33-271 37Z"/>
+  <path fill="#365578" d="m153 104 94-75 177 38-90 76Z"/>
+  <path fill="#fbfdff" d="m153 105 181 39 90-77 85 33v5l-85-31-90 75-181-39Z"/>
+  <path fill="#213f64" d="m424 67 85 33 5-3-90-35-177-38-94 76v5l94-76Z"/>
+  <g transform="matrix(1 .215 -1 .82 252 36)">
+    <path fill="#172f54" d="M3 1h153v76H3z"/>
+    <path fill="url(#pv)" d="M0 0h150v72H0z"/>
+    <path fill="url(#cells)" d="M0 0h150v72H0z"/>
+    <path fill="#8fcfff" opacity=".15" d="M5 0h46l42 72H48ZM88 0h17l41 72h-17Z"/>
+    <path d="M0 0h150v72H0ZM0 36h150M30 0v72M60 0v72M90 0v72M120 0v72" fill="none" stroke="#ceefff" stroke-width="1.3"/>
+  </g>
+  <use href="#bush" transform="translate(130 191) scale(.85)"/>
+  <use href="#bush" transform="translate(167 199) scale(.85)"/>
+  <use href="#bush" transform="translate(201 207) scale(.72)"/>
+  <use href="#bush" transform="translate(450 194) scale(1.12)"/>
+  <use href="#bush" transform="translate(421 201) scale(.8)"/>
+  <path fill="url(#fade)" d="M0 0h87v270H0z"/>
+</svg>

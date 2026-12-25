@@ -1,0 +1,33 @@
+"""Create the Dash application and the frame shared by every page."""
+
+import dash
+from dash import Dash, dcc, html
+
+from callbacks.navigation import register_callbacks
+from config import APP_NAME, HOST, PORT
+from ui import guide, icon, sidebar
+
+app = Dash(__name__, use_pages=True, title=APP_NAME, update_title=None)
+
+# Dash replaces the contents of page_container when the URL changes.
+app.layout = html.Div([
+    dcc.Location(id="url", refresh=False),
+    html.A("Skip to content", href="#content", className="skip"),
+    sidebar(),
+    html.Button(id="dismiss", title="Dismiss navigation", tabIndex=-1),
+    html.Div([
+        html.Header([
+            html.Button(icon("menu"), id="menu", title="Open navigation",
+                        **{"aria-controls": "sidebar", "aria-expanded": "false"}),
+            icon("layers"), html.Span("Workspace", className="crumb"),
+            icon("chevron"), html.Strong(id="current-page"),
+            html.Button([icon("book"), "Platform guide"], id="open-guide"),
+        ]),
+        html.Main(dash.page_container, id="content", tabIndex=-1),
+    ], className="workspace"),
+    guide(),
+], id="shell")
+register_callbacks(app)
+
+if __name__ == "__main__":
+    app.run(host=HOST, port=PORT, debug=False)

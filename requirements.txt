@@ -1,0 +1,9 @@
+# Direct dependencies tested on macOS (Apple silicon), Python 3.12.16
+dash==4.5.2
+dash-bootstrap-components==2.0.4
+dash-ag-grid==35.3.0
+plotly==7.3.0
+numpy==2.5.5
+pandas==3.1.2
+pydantic==2.14.4
+pytest==9.2.0
