@@ -50,11 +50,12 @@ def guide():
     return html.Dialog([
         html.Form(html.Button(icon("close"), title="Close guide"), method="dialog"),
         html.H2("Platform guide", id="guide-title"),
-        html.P("Phase 1 provides navigation and a description of each planned module. "
-               "Data entry, calculations and scenario storage are not implemented."),
-        html.H3("Model inputs"),
-        html.P("Open a module to review the planned inputs and their units. "
-               "Start with Household Demand to see how consumption will be defined."),
+        html.P("Household Demand is available in Phase 2. Other modelling modules "
+               "are still planned."),
+        html.H3("Household Demand"),
+        html.P("Upload a CSV of interval energy or mean power. Choose the time zone "
+               "for local timestamps and check the detected interval. Charts use UTC. "
+               "Leaving the page clears the upload."),
         html.H3("Analysis"),
         html.P("These pages describe the questions that simulation, sensitivity "
                "analysis and optimisation will address."),
@@ -64,17 +65,26 @@ def guide():
 
 
 def module_card(page):
+    available = page.get("available", False)
+    description = [html.H3(page["name"]), html.P(page["summary"])]
+    if page["group"] == INPUTS:
+        description.append(html.Span(
+            "Available" if available else "Not implemented",
+            className="status ready" if available else "status",
+        ))
     return dcc.Link([
         html.Div(icon(page["icon"]), className="tile"),
-        html.Div([html.H3(page["name"]), html.P(page["summary"])]),
+        html.Div(description, className="card-description"),
         icon("arrow"),
     ], href=page["relative_path"], className=f'card {page["icon"]}')
 
 
 def module_section(group):
+    heading = [html.H2(group)]
+    if group == ANALYSIS:
+        heading.append(html.Span("Not implemented", className="status"))
     return html.Section([
-        html.Div([html.H2(group), html.Span("Not implemented", className="status")],
-                 className="section-heading"),
+        html.Div(heading, className="section-heading"),
         html.Div([module_card(page) for page in pages_in(group)],
                  className="cards inputs" if group == INPUTS else "cards analysis"),
     ])

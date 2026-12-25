@@ -1,1 +1,1 @@
-"""Reserved for data access, scenario storage and run orchestration."""
+"""Input handling and orchestration for the modelling engine."""

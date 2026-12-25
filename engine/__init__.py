@@ -1,1 +1,1 @@
-"""Reserved for UI-independent models. No simulation is implemented in Phase 1."""
+"""UI-independent energy models and validation."""

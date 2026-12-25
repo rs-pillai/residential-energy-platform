@@ -2,7 +2,7 @@
 
 ## Current scope
 
-Phase 1 ends with the reviewed application skeleton. Keep planned features
+Phase 2 covers Household Demand only. Keep planned features
 labelled **Not implemented** until they work end to end. Never use invented
 financial metrics, time series or simulation results in the interface. Stop
 at each requested milestone for review. The roadmap is planning guidance.
@@ -29,7 +29,20 @@ at each requested milestone for review. The roadmap is planning guidance.
   These directories are ignored except for their placeholders. Never commit
   household records or credentials. Use small synthetic fixtures under tests.
 
-## Conventions for future models
+## Household demand contract
+
+- Preserve the header, time and unit conventions in the README. Keep the CSV
+  adapter in `services/demand.py`, the Pydantic schemas and calculations in
+  `engine/demand.py`, and Plotly figures in `callbacks/demand.py`.
+- Treat each reading as a half-open interval. Validate the complete UTC
+  time axis before displaying output. Never silently sort, impute or drop data.
+  For positive total energy, interval energy shares sum to one. Zero-load
+  profiles are valid and have no defined shares.
+- Keep uploads transient. Do not log raw records or add cloud sharing buttons.
+  Regression tests must verify energy conservation across UTC hour and day
+  boundaries, offset changes, time-step validation and invalid replacement files.
+
+## Modelling conventions
 
 - Specify units in field names, data dictionaries and UI labels. Use kW for
   power, kWp for PV nameplate capacity, kWh for energy and W/m² for irradiance.
@@ -65,8 +78,8 @@ at each requested milestone for review. The roadmap is planning guidance.
 ## Proposed incremental roadmap
 
 1. **Foundation** — Dash shell, navigation, module scope, environment and tests.
-2. **Input contracts** — agree on units, time conventions and Pydantic schemas.
-   Validate household time series and data quality before adding generation.
+2. **Household Demand** — CSV import, Pydantic validation, energy conservation,
+   normalisation and interactive charts. Stop for review before adding generation.
 3. **Energy balance** — validate PV production and grid exchange against small
    reference cases, then introduce battery dispatch and losses.
 4. **Economics** — introduce tariffs and baseline bills, then costs and discounted

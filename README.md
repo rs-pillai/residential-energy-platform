@@ -2,11 +2,9 @@
 
 A Python and Plotly Dash workspace for residential techno-economic modelling.
 
-**Phase 1 provides the web application shell.** All ten pages open. The platform
-guide and navigation work. Each planned module describes its scope. There is no
-data import, PV model, battery dispatch, tariff calculation, financial calculation,
-optimisation or scenario persistence. No result shown here should be used for
-research decisions. The house illustration is decorative.
+**Phase 2 implements Household Demand.** Upload time series and inspect measured
+electricity use. All ten pages open. PV, storage, tariffs, financial modelling,
+simulation, sensitivity, optimisation and scenario storage remain unimplemented.
 
 ## Launch on macOS
 
@@ -44,6 +42,74 @@ Using `python -m pip` installs into the same interpreter that runs the app.
 The requirements file pins the eight direct dependencies tested on an Apple
 silicon Mac. It does not lock every transitive package.
 
+## Import household demand
+
+Open [Household Demand](http://127.0.0.1:8050/household-demand). Download
+**CSV template** for an empty energy file or prepare your own. Use UTF-8,
+comma separators and exactly two columns in the order shown.
+
+| Header | Meaning of each reading |
+| --- | --- |
+| `timestamp,demand_kwh` | Electricity consumed over the interval in kWh |
+| `timestamp,demand_kw` | Mean power during the interval in kW |
+
+Use household consumption, excluding any export. Cumulative meter registers,
+instantaneous power samples and signed net flows need preparation before upload.
+The app cannot infer the physical meaning of a mislabeled column.
+
+1. Supply 2–110,000 rows and at most 8 MiB. Values must be finite and
+   non-negative, with a decimal point when needed. Timestamps mark the
+   **start** of each interval. The final reading covers one full interval.
+2. Enter times such as `2024-02-29 12:30` or `2024-02-29T12:30:00Z`.
+   Use whole minutes and a consistent format with or without offsets.
+   For offset-free times, select UTC (default) or Europe/London. For UK clock
+   changes, use explicit offsets throughout, e.g. `2024-10-27T01:00+01:00`
+   followed an hour later by `2024-10-27T01:00+00:00`. These are distinct instants.
+3. Set **Expected interval** if the meter resolution is known. Automatic mode
+   infers the first gap and checks all subsequent gaps against it. A consistently
+   missing alternate reading can look like a longer interval in automatic mode.
+   Supply regular readings at intervals of 1 to 60 whole minutes.
+4. Drop the CSV or click **Choose CSV**. Changing either setting revalidates
+   the file. Invalid files replace previous charts with a correction message.
+   Fix the source file and upload again. The app never silently sorts, fills
+   gaps or removes records.
+5. Check the validated row count, UTC coverage and units. Hover for interval
+   demand and its share of energy. Drag to zoom, adjust the slider, or
+   double-click to restore the view. Zoom affects only the selected chart.
+   The summary and breakdowns use the entire upload.
+
+The browser sends the file to the local Dash server for in-memory processing.
+The app does not save uploads to disk or Git. **Clear file**, navigating away
+or reloading removes the current page's data.
+
+### Calculation conventions
+
+For a step of `m` minutes, `E_i = P_i × m / 60` in kWh. Every interval is
+half-open, including its start and excluding its end. Mean power is total
+energy divided by covered hours. Peak power is the highest interval mean.
+The normalised shape is `w_i = E_i / sum(E)`. Its weights sum to one and
+`w_i × sum(E)` reconstructs the original interval energy. All-zero files
+have valid absolute quantities and undefined energy shares.
+
+Daily totals use UTC calendar days, including partial days. Intervals crossing
+an hour or midnight are split by elapsed minutes, assuming constant power
+within each interval. The hourly chart sums energy for each observed UTC
+hour of day across the file and divides by the full file total. Missing coverage
+at the edges may affect these shares. No annual extrapolation is performed.
+
+The engine also works from a notebook in the project root. For a local,
+half-hourly file with offset-free UK timestamps, use the following.
+
+```python
+from pathlib import Path
+from engine.demand import ImportSettings
+from services.demand import parse_csv
+
+settings = ImportSettings(naive_zone="Europe/London", expected_minutes=30)
+profile = parse_csv(Path("data/household.csv").read_bytes(), settings)
+print(profile.total_kwh, profile.peak_kw, profile.daily_kwh)
+```
+
 ## How a page opens
 
 1. Running `app.py` creates a Dash application. Its underlying Flask server
@@ -61,9 +127,11 @@ silicon Mac. It does not lock every transitive package.
    returns the text for the header. The small-screen menu also uses a callback.
    The guide opens with a browser-side callback so the native dialog can manage
    keyboard focus and Escape.
-5. The current workflow ends at the planned scope. Later, a callback will pass
-   user inputs to a service. The service will call an independent Python model.
-   This separation will allow the same model to run from a notebook or test.
+5. The upload component exposes the file contents and name as Dash properties.
+   The `analyse` callback sends these and the selected settings to `load_upload`.
+   The service decodes the file, parses rows and constructs a validated profile.
+   The callback then returns either a user-facing error or interactive Plotly
+   figures. The engine has no dependency on the web server or browser.
 
 ## File guide
 
@@ -74,12 +142,19 @@ silicon Mac. It does not lock every transitive package.
 | `ui.py` | Builds shared icons, sidebar, guide, Overview cards and read-only module layouts. Its `register_page` helper delegates to Dash Pages. |
 | `callbacks/__init__.py` | Identifies the Python package for UI event handlers. |
 | `callbacks/navigation.py` | Updates the breadcrumb, toggles the narrow-screen drawer and opens the guide. |
-| `engine/__init__.py` | Reserves an independent Python package for future validated inputs and mathematical models. |
-| `services/__init__.py` | Reserves a package for input files, scenario storage and orchestration. |
+| `callbacks/demand.py` | Handles uploads, clear actions, validation feedback, summary metrics and Plotly charts. |
+| `engine/__init__.py` | Defines the independent model package. |
+| `engine/demand.py` | Defines the Pydantic settings, readings and profile, validates time and computes energy, demand and normalised shares. |
+| `services/__init__.py` | Defines the input and orchestration package. |
+| `services/demand.py` | Limits file size, decodes uploads, parses CSV and reports invalid rows. |
+| `assets/demand.css` | Styles the responsive import form, validation messages and plots. |
 | `assets/style.css` | Styles the shell, responsive layouts, cards, dialog and focus indicators. |
 | `assets/icons.css` | Supplies local line icons that inherit the surrounding text colour. |
 | `assets/solar.svg` and `assets/house.svg` | Supply the brand mark and decorative Overview illustration, respectively. |
 | `tests/test_pages.py` | Exercises the Dash server and routing callback with Pytest. |
+| `tests/test_demand.py` | Checks numerical invariants, schemas, leap day and zero loads. |
+| `tests/test_demand_csv.py` | Checks CSV structure, upload limits, units and time zone handling. |
+| `tests/test_demand_web.py` | Exercises Dash upload responses, plot values, invalid replacement and clearing. |
 | `requirements.txt` | Pins Python package versions. |
 | `.gitignore` | Excludes local data, generated output, Python caches and local settings. |
 | `data/.gitkeep` | Keeps the empty input directory in Git. Future raw data stays local. |
@@ -92,14 +167,14 @@ silicon Mac. It does not lock every transitive package.
 ### Pages and routes
 
 Each file below lives in `pages/`. To change a scope description, edit the
-corresponding page's `scope` list. To change the layout shared by the eight
+corresponding page's `scope` list. To change the layout shared by the seven
 planned modelling modules, edit `ui.py`. Keep the name `register_page` visible
 in each page file because Dash uses it during discovery.
 
 | File | URL path | Page purpose |
 | --- | --- | --- |
 | `overview.py` | `/` | Builds module links from the completed registry. |
-| `household_demand.py` | `/household-demand` | Describes consumption profiles, timestamps and quality checks. |
+| `household_demand.py` | `/household-demand` | Provides CSV upload, a template, time controls and the results container. |
 | `solar_resource.py` | `/solar-resource` | Describes irradiance, orientation and installed PV capacity. |
 | `battery_storage.py` | `/battery-storage` | Describes capacity, power limits and operation. |
 | `electricity_tariffs.py` | `/electricity-tariffs` | Describes import, export and standing charges. |
@@ -110,9 +185,9 @@ in each page file because Dash uses it during discovery.
 | `saved_scenarios.py` | `/saved-scenarios` | Displays an empty Dash AG Grid with proposed columns. |
 
 Dash Bootstrap Components handles active navigation links. CSS is local, so the
-layout needs no external theme or icon service. Plotly is available for future
-charts. NumPy, Pandas and Pydantic are installed for later numerical calculations,
-time series and input validation. No model runs at startup.
+layout needs no external theme or icon service. NumPy handles array arithmetic,
+Pandas aligns timestamps and aggregates consumption, Pydantic enforces input
+contracts and Plotly draws interactive charts.
 
 ## Verification
 
@@ -122,8 +197,8 @@ With the same Conda environment active, from the repository root run
 python -m pytest -v
 ```
 
-The Phase 1 suite has 17 checks. It verifies the registry and sidebar, ten page
-responses and headings, Overview links, the empty grid and four local assets.
+The suite covers module calculations, uploads, validation, the registry and
+sidebar, ten page responses, Overview links, the empty grid and local assets.
 Tests use Flask's in-process client and need no running server. Dash can return
 the shell for an unknown URL, so the tests also submit the page routing request
 and check the actual layout and title. The request helper depends on the pinned
