@@ -11,12 +11,40 @@ from callbacks.charts import chart
 from callbacks.economics import message
 from callbacks.solar import FIELDS
 from engine.optimisation import Solution
+from engine.sizing import CapacityGrid
+from services.economics import explain
 from services.optimisation import offers, run_search
 from services.pdf_reports import optimisation_pdf
 from services.reports import optimisation_csv, rows
 
 CONTROLS = ("opt-arrays", "opt-stores", "opt-budget", "opt-target")
 MODELS = ("balance-battery", "active-tariff", "active-costs")
+
+
+AXIS_KEYS = ("minimum", "maximum", "step", "rate", "fixed")
+RANGE_CONTROLS = ("opt-mode", *(f"opt-{tech}-{key}" for tech in ("pv", "battery") for key in AXIS_KEYS))
+
+
+def grid_from_form(mode, values, battery):
+    if mode == "quotes":
+        return None
+    if mode != "range":
+        raise ValueError("Select capacity ranges or equipment quotes.")
+    n = len(AXIS_KEYS)
+    try:
+        return CapacityGrid(pv=dict(zip(AXIS_KEYS, values[:n], strict=True)),
+                            battery=dict(zip(AXIS_KEYS, values[n:], strict=True)) if battery else None)
+    except ValidationError as exc:
+        raise ValueError(explain(exc).replace("Pv ", "PV ")) from None
+
+
+def range_preview(grid):
+    panels = len(grid.pv.sizes())
+    packs = len(grid.battery.sizes()) if grid.battery else 0
+    missing = grid.pv.rate is None or (grid.battery and grid.battery.rate is None)
+    return (f"{panels:,} PV sizes × {packs:,} battery sizes + {panels:,} PV-only + 1 grid-only "
+            f"= {panels*(packs+1)+1:,} options. "
+            + ("Enter the unit costs to price the search." if missing else "Every pair will be simulated."))
 
 
 def preview(arrays, stores, battery):
@@ -33,6 +61,35 @@ def preview(arrays, stores, battery):
         return f"{count} equipment combinations exceed the limit of 64. Reduce your lists."
     return (f"Planned search · {panels} PV-only + {panels * packs} PV with battery + 1 grid-only "
             f"= {count+1} options. Only the listed or current sizes are tested.")
+
+
+def capacity_map(solution, data):
+    """One cell per installed design, including exclusions. Grid-only is the baseline."""
+    pv = [str(a.kwp) for a in solution.search.arrays]
+    stores = ["0", *[str(b.kwh) for b in solution.search.batteries]]
+    matrix = [data[1+i::len(stores)] for i in range(len(stores))]
+    fig = go.Figure(go.Heatmap(
+        x=pv, y=stores, z=[[row["npv"] for row in group] for group in matrix],
+        text=[[row["status"] for row in group] for group in matrix],
+        colorscale=[[0, "#bd4938"], [.5, "#f0f4fa"], [1, "#007664"]], zmid=0,
+        colorbar=dict(title=solution.currency, thickness=11),
+        hovertemplate="%{x} kWp · %{y} kWh<br>NPV %{z:,.2f}<br>%{text}<extra></extra>"))
+    for selected, symbol, color in [(False, "x", "#515666"), (True, "star", "#ffbf25")]:
+        group = [r for r in data[1:] if r["status"] != "Eligible" and (r["status"] == "Selected") == selected]
+        if group:
+            fig.add_scatter(x=[str(r["pv_kwp"]) for r in group],
+                            y=[str(r["battery_kwh"] or 0) for r in group],
+                            mode="markers", marker=dict(symbol=symbol, size=17 if selected else 7,
+                            color=color, line=dict(width=1 if selected else 0, color="#233249")),
+                            hoverinfo="skip", showlegend=False)
+    note = ("Star = selected system." if solution.winner else "Grid-only supply wins at zero NPV.")
+    plot = chart("NPV by system size", note + " Crosses mark excluded designs. "
+                 "Zero storage means PV alone. Grid-only supply is shown in the table.",
+                 fig, "Battery (kWh)", "timeline")
+    fig.update_layout(hovermode="closest")
+    fig.update_xaxes(type="category", title="PV capacity (kWp)")
+    fig.update_yaxes(type="category")
+    return plot
 
 
 def render(solution):
@@ -72,15 +129,25 @@ def render(solution):
                           for k in data[0] if k != "status"],
                       defaultColDef={"sortable": True, "resizable": True},
                       style={"width": "100%", "height": min(420, 85+43*len(data))})
+    grid_mode = solution.search.grid is not None
+    label = "sizes" if grid_mode else "offers"
+    boundary = []
+    if grid_mode:
+        if pick["pv_kwp"] == solution.search.grid.pv.maximum:
+            boundary.append("PV")
+        if solution.search.grid.battery and pick["battery_kwh"] == solution.search.grid.battery.maximum:
+            boundary.append("battery")
     return [
         message(f"{name} · Verified optimum across {len(data)} options · "
                 f"{solution.years} years in {solution.price_year} prices"),
-        html.P(f"{len(solution.search.arrays)} PV offers × "
-               f"({len(solution.search.batteries)} battery offers + PV alone) + grid only. "
+        html.P(f"{len(solution.search.arrays)} PV {label} × "
+               f"({len(solution.search.batteries)} battery {label} + PV alone) + grid only. "
                f"{solution.feasible_count} feasible, {len(data)-solution.feasible_count} excluded. "
                + (f"Each equipment option used {solution.context.intervals:,} aligned intervals "
                   f"and {solution.context.demand_kwh:,.2f} kWh of demand in year one."
                   if solution.context else ""), className="opt-detail"),
+        html.P("The winner reaches the " + " and ".join(boundary) + " upper limit. "
+               "Consider a wider range if the site allows it.", className="finance-warning") if boundary else None,
         html.P(detail + " · " + comparison, className="opt-detail"),
         html.P("The target forces a negative NPV. Compare with grid-only supply before investing.",
                className="finance-warning") if pick["npv"] < 0 else None,
@@ -88,17 +155,34 @@ def render(solution):
             ("Net present value", amount(pick["npv"])), ("Investment", amount(pick["investment"])),
             ("Year 1 savings", amount(pick["savings"])), ("Self-sufficiency", f"{pick['sufficiency_pct']:.2f}%"),
         )], className="demand-metrics"),
-        chart("Investment and return", "Each point represents a quoted combination or grid-only supply.",
+        capacity_map(solution, data) if grid_mode else None,
+        chart("Investment and return", "Each point represents an installed system or grid-only supply.",
               fig, f"NPV ({currency})", "timeline"),
         html.Section([html.H2("All options"), html.P(f"Year 1 energy and bills · Prices in {currency}. "
-                     "Scroll across for quote details. Zero PV means grid-only supply."), grid],
+                     "Scroll across for equipment details. Zero PV means grid-only supply."), grid],
                      className="demand-chart"),
     ]
 
 
 def register_callbacks(app):
-    app.callback(Output("opt-preview", "children"), Input("opt-arrays", "value"),
-                 Input("opt-stores", "value"), Input("balance-battery", "data"))(preview)
+    @app.callback(Output("opt-preview", "children"), Output("opt-ranges", "hidden"),
+                  Output("opt-quotes", "hidden"), Output("opt-battery-range", "hidden"),
+                  Output("opt-no-battery", "hidden"), Output("opt-pv-detail", "children"),
+                  Output("opt-battery-detail", "children"),
+                  Input("opt-arrays", "value"), Input("opt-stores", "value"),
+                  Input("balance-battery", "data"), Input("active-tariff", "data"),
+                  Input("solar-inverter_kw", "value"), *[Input(k, "value") for k in RANGE_CONTROLS])
+    def preview_search(arrays, stores, battery, plan, inverter, mode, *values):
+        currency = (plan or {}).get("currency", "tariff currency")
+        pv_note = f"Prices in {currency}. Inverter fixed at {inverter or '—'} kW AC."
+        bat_note = (f"Prices in {currency}. Charge {(battery or {}).get('charge_kw') or '—'} kW, "
+                    f"discharge {(battery or {}).get('discharge_kw') or '—'} kW. Starts at reserve.")
+        try:
+            grid = grid_from_form(mode, values, battery)
+            text = range_preview(grid) if grid else preview(arrays, stores, battery)
+        except ValueError as exc:
+            text = message(exc, True)
+        return text, mode != "range", mode != "quotes", not battery, bool(battery), pv_note, bat_note
 
     @app.callback(Output("opt-inputs", "children"),
                   Input("balance-demand", "modified_timestamp"), Input("solar-weather", "modified_timestamp"),
@@ -118,7 +202,7 @@ def register_callbacks(app):
             if (previous.signature === signature) return window.dash_clientside.no_update;
             return {signature, version: previous.version + 1};
         }""",
-        Output("opt-revision", "data"), *[Input(k, "value") for k in CONTROLS],
+        Output("opt-revision", "data"), *[Input(k, "value") for k in (*CONTROLS, *RANGE_CONTROLS)],
         Input("balance-demand", "modified_timestamp"), Input("solar-weather", "modified_timestamp"),
         *[Input(k, "data") for k in MODELS], *[Input("solar-"+k, "value") for k in FIELDS],
         State("opt-revision", "data"),
@@ -136,14 +220,17 @@ def register_callbacks(app):
     )
 
     @app.callback(Output("opt-answer", "data"), Input("opt-run", "n_clicks"),
-                  State("opt-revision", "data"), *[State(k, "value") for k in CONTROLS],
+                  State("opt-revision", "data"), *[State(k, "value") for k in (*CONTROLS, *RANGE_CONTROLS)],
                   State("balance-demand", "data"), State("solar-weather", "data"),
                   *[State(k, "data") for k in MODELS], *[State("solar-"+k, "value") for k in FIELDS],
                   prevent_initial_call=True, running=[(Output("opt-run", "disabled"), True, False)])
-    def run(_, revision, arrays, stores, budget, target, demand, weather, battery, plan, costs, *pv):
+    def run(_, revision, arrays, stores, budget, target, mode, *values):
+        n = len(RANGE_CONTROLS)-1
+        demand, weather, battery, plan, costs, *pv = values[n:]
         try:
+            grid = grid_from_form(mode, values[:n], battery)
             solution = run_search(arrays, stores, budget, target, demand, weather, dict(zip(FIELDS, pv)),
-                                  battery, plan, costs)
+                                  battery, plan, costs, grid)
             data = solution.model_dump_json()
         except (ValueError, ArithmeticError, RuntimeError) as exc:
             data = {"error": str(exc)}
@@ -207,8 +294,9 @@ def register_callbacks(app):
             return "\n".join(", ".join(format(Decimal(str(v)), "f")
                                         for v in item.model_dump().values()) for item in items)
 
-        values["opt-arrays"] = lines(result.search.arrays)
-        values["opt-stores"] = lines(result.search.batteries)
+        if result.search.grid is None:
+            values["opt-arrays"] = lines(result.search.arrays)
+            values["opt-stores"] = lines(result.search.batteries)
         for key, value in values.items():
             set_props(key, {"value": value})
         return message("Selection applied to this tab. Review the updated inputs or save a scenario.")

@@ -3,13 +3,13 @@
 A Python and Plotly Dash workspace for residential techno-economic modelling.
 
 **Phase 7 adds PV and storage sizing with Pyomo and HiGHS, plus a local scenario
-library.** The optimiser compares actual equipment offers under the existing
-self-consumption controller. Scenarios can be exported and restored offline.
+library.** The optimiser searches capacity ranges or compares equipment quotes
+under the existing self-consumption controller. Scenarios can be exported and restored offline.
 
 The [SolarLab user and methods guide](output/pdf/SolarLab_User_and_Methods_Guide.pdf)
 covers all ten pages, input units, calculations and worked examples. For a first
 run, start on page 3. To check how many designs the optimiser evaluates and
-verify the winning NPV, see pages 17 to 23.
+verify the winning NPV, see pages 17 to 24.
 
 ## Launch on macOS
 
@@ -456,7 +456,46 @@ demand spanning one full local year starting at midnight. Load historical
 weather covering all of it. Enable tariffs and investment analysis and enter
 a valid current configuration. Enable storage to include batteries.
 
+### Search capacity ranges
+
+The default **Capacity ranges** mode generates sizes automatically. Enter the
+minimum installed size, maximum and positive step for PV in kWp and for
+enabled storage in nominal kWh. The step starts at the minimum. The upper
+endpoint is always included even if it needs a shorter final step. A zero
+minimum starts the installed choices at the first positive step. Grid-only
+supply and PV alone are always eligible subject to your constraints.
+A battery with no PV would start at reserve and never charge under this policy.
+
+Enter the cost per kWp including the inverter, cost per battery kWh and
+optional fixed equipment costs in the tariff currency. For each technology
+the purchase cost is fixed cost plus size times unit cost. Supply zero
+explicitly if a purchase is entirely fixed-price. These prices replace the
+current purchase quotes during the search. Enter installation separately
+on Costs and Finance. Verify that the same grant applies to all designs.
+The inverter AC rating, storage power limits, efficiencies, reserve and
+orientation stay fixed. Use **Equipment quotes** for different hardware
+ratings or nonlinear prices.
+
+For example, PV from 0.5 to 10 kWp in 0.5 kWp steps and storage from 1 to
+15 kWh in 1 kWh steps give 300 paired systems, 20 PV-only systems and one
+grid-only baseline. Check the planned count, then select **Run optimisation**.
+The heatmap includes every installed design. Crosses mark exclusions and a
+star marks an installed winner. Inspect the table for grid-only supply.
+Consider smaller steps or a wider range if the winner reaches a limit.
+The comparison CSV includes the limits, steps, rates and fixed costs.
+
+For a given PV size the engine processes packs in memory-bounded groups.
+It represents each interval as a translation of stored energy followed by
+clipping to the pack limits. Composing consecutive pairs recursively and
+recovering intermediate states preserves every chronological step. Repeated
+years reuse flows only for unchanged generation and identical opening stock.
+A winning range-based battery design is simulated again using the ordinary
+single-system controller to cross-check NPV, bill, savings, imports, exports
+and self-sufficiency.
+
 ### Enter equipment offers
+
+Select **Equipment quotes** to use vendor prices directly.
 
 Each row is one offer. Prices are total equipment costs in major currency
 units in the selected price year. Use decimal points and no thousands separators.
@@ -480,7 +519,8 @@ invalidates the search. Enter compatible offers or revise the grant.
 ### Model and verification
 
 For P arrays and B batteries the search runs P × (B + 1) equipment combinations
-(up to 64), plus a grid-only option with zero investment and zero NPV. All
+(up to 10,000 in range mode or 64 in quote mode), plus a grid-only
+option with zero investment and zero NPV. All
 combinations use the full interval chronology. The limit keeps a local
 synchronous run bounded. Large catalogues and long horizons can take minutes.
 
@@ -508,7 +548,7 @@ targets. A recommendation requires optimal termination and agreement with a
 separate direct comparison across every feasible design. NPV ties within
 1e-7 currency units favour lower investment, then input order. The check
 validates the selection given the modelled outcomes. Uncertainty in weather,
-demand and prices remains. The optimum applies only to the supplied catalogue,
+demand and prices remains. The optimum applies only to the evaluated sizes,
 assumptions and dispatch policy.
 
 The result includes the NPV margin over the next feasible option, the full
@@ -530,8 +570,8 @@ instead selects 1 kWp alone for 1,000 and NPV 314.
 
 The live preview counts equipment combinations before solving. With three
 array offers and two storage offers, the optimiser evaluates six pairs,
-three PV-only systems and one grid-only alternative. Blank lists yield only
-two options without storage or three with storage. The controller steps
+three PV-only systems and one grid-only alternative. In quote mode, blank
+lists yield only two options without storage or three with storage. The controller steps
 through the supplied chronology. HiGHS selects among the resulting NPVs.
 The result reports aligned interval count, total demand, feasible options and
 exclusions. No unlisted capacity or alternative operating schedule is searched.
@@ -566,8 +606,10 @@ server-side library to other people on the network. Browser profile, protocol,
 hostname and port determine which library is visible. Use the same address
 each time. A phone has a separate library.
 
-- Save an active system with demand and matching historical weather. Version 1
-  includes the original CSV inputs or archived ERA5 series, site, seasons,
+- Save an active system with demand and matching historical weather.
+  Version 2 adds capacity ranges and pricing. Existing version 1 quote
+  snapshots still load in Equipment quotes mode. Each snapshot includes
+  the original CSV inputs or archived ERA5 series, site, seasons,
   PV, enabled models, quote lists, constraints, creation time, Git description
   and numerical package versions. A separate index holds the calculated summary.
   Sensitivity runs and detailed result tables are transient. Export them separately.
@@ -632,6 +674,8 @@ each time. A phone has a separate library.
 | `services/reports.py` | Replays the simulation snapshot and builds both CSV exports. |
 | `services/pdf_reports.py` | Draws A4 tables and vector charts using ReportLab. |
 | `tests/test_reports.py` | Checks CSV totals, PDF pagination, short runs and disabled economics using pypdf. |
+| `engine/sizing.py` | Validates capacity ranges, decimal steps, price functions and counts. |
+| `engine/range_dispatch.py` | Evaluates storage sizes in parallel across the full chronology. |
 | `engine/optimisation.py` | Evaluates discrete designs, builds the Pyomo problem, solves and checks the optimum. |
 | `services/optimisation.py` | Parses price lists and validates sizing prerequisites. |
 | `callbacks/optimisation.py` | Handles explicit sizing, stale results, chart, CSV and applying a design. |
@@ -695,7 +739,7 @@ in each page file because Dash uses it during discovery.
 | `costs_and_finance.py` | `/costs-and-finance` | Edits expenditure, replacements and real financial assumptions. |
 | `simulation_results.py` | `/simulation-results` | Runs energy, bill and investment analysis. |
 | `sensitivity_analysis.py` | `/sensitivity-analysis` | Runs a parameter sweep and compares cases with the current system. |
-| `optimisation.py` | `/optimisation` | Selects a quoted PV and battery design subject to budget and coverage. |
+| `optimisation.py` | `/optimisation` | Selects PV and battery sizes or quotes subject to budget and coverage. |
 | `saved_scenarios.py` | `/saved-scenarios` | Saves, restores, compares and transfers named projects. |
 
 Dash Bootstrap Components handles active navigation links. CSS is local, so the

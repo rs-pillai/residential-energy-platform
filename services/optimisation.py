@@ -1,10 +1,11 @@
-"""Decode explicit vendor quotes and validate the active sizing inputs."""
+"""Decode capacity ranges or explicit vendor quotes and validate the active sizing inputs."""
 
 import re
 
 from pydantic import ValidationError
 
 from engine.optimisation import ArrayOffer, Search, StoreOffer, optimise
+from engine.sizing import CapacityGrid
 from engine.solar import PVSystem, Weather
 from services.balance import read_series, validate_battery
 from services.economics import costs_from, explain, tariff_from
@@ -57,7 +58,24 @@ def catalogue(arrays, stores, budget, target, pv, battery, costs):
     )
 
 
-def run_search(arrays, stores, budget, target, load, weather, system, settings, plan, finance):
+def range_search(grid, budget, target, pv, battery):
+    grid = CapacityGrid.model_validate(grid)
+    if grid.battery and not battery:
+        raise ValueError("Enable Battery Storage to search battery sizes.")
+    for label, axis in (("PV", grid.pv), ("battery", grid.battery)):
+        if axis and axis.rate is None:
+            raise ValueError(f"Enter a {label} unit price. Enter zero explicitly for a fixed price.")
+    return Search(
+        grid=grid, budget=budget, minimum_pct=target,
+        arrays=tuple(ArrayOffer(kwp=k, price=grid.pv.price(k), inverter_kw=pv.inverter_kw)
+                     for k in grid.pv.sizes()),
+        batteries=tuple(StoreOffer(kwh=k, price=grid.battery.price(k), charge_kw=battery.charge_kw,
+                                   discharge_kw=battery.discharge_kw)
+                        for k in grid.battery.sizes()) if grid.battery else (),
+    )
+
+
+def run_search(arrays, stores, budget, target, load, weather, system, settings, plan, finance, grid=None):
     if not load or not weather:
         raise ValueError("Load Household Demand and matching historical Solar Resource weather first.")
     if not plan or not finance:
@@ -68,7 +86,8 @@ def run_search(arrays, stores, budget, target, load, weather, system, settings, 
         pv = PVSystem.model_validate(system)
         battery = validate_battery(settings)
         tariff, costs = tariff_from(plan), costs_from(finance)
-        search = catalogue(arrays, stores, budget, target, pv, battery, costs)
+        search = (range_search(grid, budget, target, pv, battery) if grid is not None else
+                  catalogue(arrays, stores, budget, target, pv, battery, costs))
         return optimise(demand, resource, pv, battery, tariff, costs, search)
     except ValidationError as exc:
         raise ValueError(explain(exc)) from None

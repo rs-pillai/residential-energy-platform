@@ -129,28 +129,40 @@ def guide_content():
               ("Before sizing", "Load one full local year of positive demand and matching historical weather. "
                "Enable a tariff and complete Costs and Finance, including the current PV price. Enable Battery "
                "Storage for storage options. Use a consistent currency and price year."),
-              ("Enter real quotes", "Enter one size and total price per line, separated by commas. For example, "
+              ("Capacity ranges", "Enter minimum and maximum installed capacity and a positive step for PV in kWp "
+               "and storage in kWh. The maximum is included even on a shorter last step. The preview counts "
+               "every pair, PV alone and grid-only supply. The limit is 10,000 installed designs. "
+               "Storage without PV would never charge and is omitted."),
+              ("Prices and power", "Enter the fixed equipment cost and cost per unit for each technology. "
+               "Each purchase costs fixed plus unit cost times size. Include the inverter with PV. "
+               "Prices replace purchase costs for sizing only. Enter zero explicitly for a fixed price. "
+               "Check the current inverter and storage power limits. They stay fixed across sizes."),
+              ("Equipment quotes", "Enter one size and total price per line, separated by commas. For example, "
                "4, 5000, 3.6 describes 4 kWp including a 3.6 kW inverter. For storage, 5, 2500, 2, 3 describes "
                "5 kWh with 2 kW charging and 3 kW discharging. Omit the power fields to use current limits. "
                "Omit currency signs and thousands separators. Blank lists use current equipment and prices. "
                "List any zero price explicitly. Nonempty lists replace the corresponding choices."),
               ("Objective and limits", "Run optimisation selects the highest project NPV relative to grid-only "
                "supply. Set a maximum investment after grant and a minimum first-year share of demand met by PV. "
-               "The search tests every PV quote alone and with each listed battery, plus grid-only supply. "
+               "The search tests every PV size alone and with each battery, plus grid-only supply. "
                "Ties favour lower investment. A positive target can force a negative NPV."),
-              ("Assumptions", "Only quoted combinations are eligible. Check roof space and hardware compatibility "
+              ("Assumptions", "Only generated sizes or submitted quotes are eligible. Check roof space and hardware compatibility "
                "before entering them. Generation includes inverter clipping. Storage starts at reserve and serves "
                "household deficits from prior PV surplus. Installation, grant, maintenance and replacement "
                "assumptions remain fixed across sizes. Storage costs are omitted for PV alone."),
               ("Search coverage", "Three PV offers and two battery offers give six paired systems, three PV-only "
-               "systems and one grid-only option. Blank lists test the current system sizes only. The model computes "
+               "systems and one grid-only option. In Equipment quotes, blank lists use current sizes only. The model computes "
                "energy flows and cash flows first. HiGHS selects among those designs. Timing depends on your data, "
-               "catalogue and horizon. It does not search unlisted sizes or alternative operating schedules."),
+               "catalogue and horizon. It does not search between size steps or optimise the operating schedule."),
+              ("Capacity map", "Each cell shows project NPV. Crosses mark designs that fail a limit. A star marks "
+               "a selected installed system. Grid-only is in the table. Hover to see NPV and status. "
+               "If the winner is near a boundary, try wider limits or smaller steps. The best size can change "
+               "with the demand profile, power ratings or costs."),
               ("Download reports", "Use Download comparison CSV for all designs, limits, assumptions and results. "
                "Download optimisation PDF gives a chart, an option table, exclusions and the assumptions. "
                "Export before applying a design or changing inputs."),
               ("Using the result", "Inspect the options. Apply selected "
-               "system updates the forms, including initial charge and quoted prices. Inherited power limits are "
+               "system updates the forms, including initial charge and quoted prices. In Equipment quotes, inherited power limits are "
                "written into the lists. Grid-only supply has no equipment to apply. Save the active configuration "
                "on Saved Scenarios. Re-enable storage to reuse battery quotes after applying PV alone.")),
         topic("/saved-scenarios", "Saved Scenarios",
@@ -158,7 +170,7 @@ def guide_content():
                "you want to include. Give the project a unique name. Save scenario recalculates the active "
                "configuration over the full demand period. Use a new name to create a variant."),
               ("What is saved", "The snapshot includes the demand CSV, month filters, weather CSV or archived "
-               "ERA5 data, site, PV settings, enabled battery, tariff and finance settings, sizing lists, budget "
+               "ERA5 data, site, PV settings, enabled battery, tariff and finance settings, sizing ranges or quote lists, budget "
                "and target. Saving keeps a calculated summary. Download detailed results separately."),
               ("Compare or restore", "Scroll across the table for coverage, currency, project life and price year. "
                "Missing returns need a full local year and enabled financial inputs. Load scenario replaces the "

@@ -43,3 +43,21 @@ main:has(#costs-heading) #costs-panel { display: block; }
 @media (max-width: 600px) {
   .report-buttons, .report-buttons button { width: 100%; justify-content: center; }
 }
+
+#opt-panel [hidden] { display: none; }
+#opt-panel .opt-mode { grid-template-columns: 1fr 1fr; max-width: 490px; margin-bottom: 16px; }
+.opt-mode label { font-size: 14px; font-weight: 600; color: var(--muted); }
+.opt-axis { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; }
+#opt-ranges .solar-fields { align-items: end; }
+#opt-ranges .solar-number { min-width: 0; padding-inline: 8px; }
+#opt-ranges .solar-number span { font-size: 12px; }
+#opt-ranges .solar-panel > p { line-height: 1.5; }
+#opt-preview { background: #f0f5fc; border-radius: 10px; padding: 12px 15px; }
+@media (max-width: 520px) {
+  .opt-axis { gap: 7px; }
+  .opt-axis .solar-number { display: block; }
+  .opt-axis .solar-number > span:last-child { display: block; padding-bottom: 5px; }
+}
+.opt-mode .dash-options-list-option-wrapper { pointer-events: none; }
+
+#opt-mode label:has(:checked) span { color: white; }

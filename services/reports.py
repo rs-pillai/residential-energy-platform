@@ -121,6 +121,12 @@ def optimisation_csv(result: Solution) -> str:
                   objective="Maximise NPV", solver="HiGHS", options_evaluated=len(result.designs),
                   feasible_count=result.feasible_count, pv_offers=len(result.search.arrays),
                   battery_offers=len(result.search.batteries))
+    grid = result.search.grid
+    common["search_mode"] = "capacity_ranges" if grid else "quotes"
+    if grid:
+        for name, axis in (("pv", grid.pv), ("battery", grid.battery)):
+            if axis:
+                common.update({f"{name}_range_{k}": v for k, v in axis.model_dump().items()})
     if result.context:
         common.update(assumptions(result.context, sizing=True), demand_kwh=result.context.demand_kwh)
     return pd.DataFrame([{**row, **common} for row in rows(result)]).to_csv(index=False)

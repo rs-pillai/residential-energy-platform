@@ -71,3 +71,16 @@ def test_invalid_import_never_restores_a_partial_project(settings, change):
 def test_invalid_import_format():
     with pytest.raises(ValueError):
         import_file("data:application/json;base64,???")
+
+
+def test_range_scenario_replays_and_rejects_damaged_axes(settings):
+    settings["grid"] = dict(pv=dict(minimum=.45, maximum=8, step=.45, rate=600, fixed=200))
+    project, summary = capture(**settings)
+    assert project.schema_version == 2
+    restored, replayed, _ = decode(project.model_dump_json())
+    assert restored == project and replayed == summary
+    assert restored.grid.pv.sizes()[-1] == 8
+    payload = project.model_dump(mode="json")
+    payload["grid"]["pv"]["step"] = 0
+    with pytest.raises(ValueError):
+        decode(json.dumps(payload))

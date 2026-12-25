@@ -13,6 +13,7 @@ from pydantic import AwareDatetime, Field, ValidationError
 
 from engine.balance import Battery, Inputs
 from engine.finance import Costs
+from engine.sizing import CapacityGrid
 from engine.solar import PVSystem, Site, Weather, generate
 from engine.tariffs import Tariff
 from services.balance import demand_input, solar_input, validate_battery
@@ -25,7 +26,8 @@ MAX_JSON = 32 * 1024 * 1024
 
 
 class Project(Inputs):
-    schema_version: Literal[1]
+    schema_version: Literal[1, 2]
+    grid: CapacityGrid | None = None
     name: str = Field(min_length=1, max_length=80)
     notes: str = Field(max_length=500)
     created: AwareDatetime
@@ -70,7 +72,7 @@ def revision():
 
 
 def capture(name, notes, demand_csv, demand_name, zone, interval, season, summer, winter,
-            weather, solar_csv, solar_name, system, battery, tariff, costs, arrays, stores, budget, target):
+            weather, solar_csv, solar_name, system, battery, tariff, costs, arrays, stores, budget, target, grid=None):
     if not demand_csv or not weather:
         raise ValueError("Load a demand CSV and matching historical weather before saving.")
     if not isinstance(name, str) or not name.strip():
@@ -78,7 +80,7 @@ def capture(name, notes, demand_csv, demand_name, zone, interval, season, summer
     try:
         w = Weather.model_validate_json(weather)
         project = Project(
-            schema_version=1, name=name.strip(), notes=notes or "", created=datetime.now(UTC),
+            schema_version=2 if grid is not None else 1, grid=grid, name=name.strip(), notes=notes or "", created=datetime.now(UTC),
             revision=revision(), packages={k: version(k) for k in
                                           ("numpy", "pandas", "pvlib", "pydantic", "pyomo", "highspy")},
             demand_csv=demand_csv, demand_name=demand_name, zone=zone, interval=interval,
@@ -100,6 +102,8 @@ def capture(name, notes, demand_csv, demand_name, zone, interval, season, summer
 def replay(project: Project):
     """Rebuild the numerical inputs. Never trust a result embedded in an import."""
     p = project
+    if (p.schema_version == 2) != (p.grid is not None):
+        raise ValueError("Scenario version and sizing mode do not match.")
     if not p.name.strip():
         raise ValueError("Give the scenario a name.")
     seasonal_demand(None, p.season, list(p.summer), list(p.winter))

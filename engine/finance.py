@@ -34,6 +34,16 @@ class Costs(Inputs):
     def investment(self, storage: bool) -> float:
         return self.pv_cost + self.installation + (self.battery_cost if storage else 0) - self.grant
 
+    def expenses(self, year: int, storage: bool) -> tuple[float, float]:
+        maintenance = self.annual_pv + (self.annual_battery if storage else 0)
+        replacement = 0.
+        if year < self.years:
+            if year % self.inverter_every == 0:
+                replacement += self.inverter_cost
+            if storage and year % self.battery_every == 0:
+                replacement += self.replacement_cost
+        return maintenance, replacement
+
     @model_validator(mode="after")
     def check(self) -> Self:
         if self.investment(True) < 0:
@@ -68,7 +78,6 @@ def project(balance: Balance, pricing: Pricing, costs: Costs) -> Projection:
     f, rates = balance.intervals, pricing.rates
     if not f.index.equals(rates.index):
         raise ValueError("Project pricing must match the energy intervals.")
-    maintenance = costs.annual_pv + (costs.annual_battery if storage else 0)
     rows = [(0, -investment, 0., 0., 0.)]
     current = f
     for year in range(1, costs.years + 1):
@@ -80,12 +89,7 @@ def project(balance: Balance, pricing: Pricing, costs: Costs) -> Projection:
         saving = ((current.demand_kwh - current.import_kwh) * rates.import_per_kwh
                   + current.export_kwh * rates.export_per_kwh).sum()
         saving *= (1 + costs.escalation_pct / 100) ** (year - 1)
-        replacement = 0.
-        if year < costs.years:
-            if year % costs.inverter_every == 0:
-                replacement += costs.inverter_cost
-            if storage and year % costs.battery_every == 0:
-                replacement += costs.replacement_cost
+        maintenance, replacement = costs.expenses(year, storage)
         rows.append((year, 0., saving, -maintenance, -replacement))
     table = pd.DataFrame(rows, columns=["year", "upfront", "bill_saving", "maintenance", "replacements"])
     table["net_cash"] = table[["upfront", "bill_saving", "maintenance", "replacements"]].sum(axis=1)

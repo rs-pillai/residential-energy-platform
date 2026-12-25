@@ -4,6 +4,7 @@ from math import isclose
 from threading import Lock
 from typing import Annotated, Self
 
+import numpy as np
 import pyomo.environ as pe
 from pydantic import Field, model_validator
 from pyomo.contrib.appsi.base import TerminationCondition
@@ -12,6 +13,8 @@ from pyomo.contrib.appsi.solvers import Highs
 from engine.balance import Battery, EnergySeries, Inputs, dispatch, simulate
 from engine.context import RunContext
 from engine.finance import Cost, Costs, project
+from engine.range_dispatch import evaluate_storage
+from engine.sizing import MAX_COMBINATIONS, CapacityGrid
 from engine.solar import PVSystem, Weather, generate
 from engine.tariffs import Tariff, bills, price_intervals
 
@@ -34,14 +37,22 @@ class StoreOffer(Inputs):
 
 
 class Search(Inputs):
-    arrays: tuple[ArrayOffer, ...] = Field(min_length=1, max_length=64)
-    batteries: tuple[StoreOffer, ...] = Field(max_length=63)
+    arrays: tuple[ArrayOffer, ...] = Field(min_length=1, max_length=MAX_COMBINATIONS)
+    batteries: tuple[StoreOffer, ...] = Field(max_length=MAX_COMBINATIONS-1)
+    grid: CapacityGrid | None = None
     budget: Cost | None = None
     minimum_pct: float = Field(ge=0, le=100, default=0)
 
     @model_validator(mode="after")
     def validate_offers(self) -> Self:
-        if len(self.arrays) * (1 + len(self.batteries)) > 64:
+        if self.grid:
+            for axis, items, field in ((self.grid.pv, self.arrays, "kwp"),
+                                       (self.grid.battery, self.batteries, "kwh")):
+                sizes = axis.sizes() if axis else ()
+                if tuple(getattr(item, field) for item in items) != sizes or any(
+                        item.price != axis.price(size) for item, size in zip(items, sizes)):
+                    raise ValueError("Equipment sizes and prices must match the whole capacity range.")
+        elif len(self.arrays) * (1 + len(self.batteries)) > 64:
             raise ValueError("Use at most 64 PV and storage combinations, counting PV alone.")
         if any(len(set(items)) != len(items) for items in (self.arrays, self.batteries)):
             raise ValueError("Remove duplicate equipment quotes.")
@@ -74,7 +85,7 @@ class Design(Inputs):
 class Solution(Inputs):
     search: Search
     context: RunContext | None = None
-    designs: tuple[Design, ...] = Field(min_length=1, max_length=65)
+    designs: tuple[Design, ...] = Field(min_length=1, max_length=MAX_COMBINATIONS+1)
     winner: int = Field(ge=0)
     currency: str = Field(pattern="^(GBP|EUR|USD)$")
     price_year: int
@@ -87,7 +98,7 @@ class Solution(Inputs):
         expected = [(None, None)] + [(a, b) for a in self.search.arrays
                                    for b in (None, *self.search.batteries)]
         if [(d.array, d.storage) for d in self.designs] != expected:
-            raise ValueError("Incomplete catalogue. Every quoted combination must occur once.")
+            raise ValueError("Incomplete catalogue. Every equipment combination must occur once.")
         if self.designs[self.winner].violations(self.search):
             raise ValueError("The selected design violates the search limits.")
         return self
@@ -134,20 +145,69 @@ def choose(designs: list[Design], search: Search) -> int:
     return min(tied, key=lambda i: (designs[i].investment, i))
 
 
+def _base(demand, weather, pv, array):
+    system = pv.model_copy(update={"capacity_kwp": array.kwp, "inverter_kw": array.inverter_kw})
+    generation = generate(weather, system)
+    series = EnergySeries(source=weather.source, description=weather.provenance,
+                          start=weather.starts[0], minutes=weather.minutes,
+                          kwh=tuple(generation.intervals.ac_kwh))
+    return simulate(demand, series)
+
+
+def _single_design(base, array, offer, battery, pricing, costs):
+    balance = base
+    if offer is not None:
+        # Start at reserve so buying more storage never creates free usable energy.
+        store = battery.model_copy(update={"capacity_kwh": offer.kwh, "charge_kw": offer.charge_kw,
+                                            "discharge_kw": offer.discharge_kw,
+                                            "initial_pct": battery.min_pct})
+        balance = dispatch(base.intervals, store)
+    quote = Costs.model_validate({**costs.model_dump(), "pv_cost": array.price,
+                                  "battery_cost": offer.price if offer else 0.})
+    charges = bills(balance, pricing)
+    projection = project(balance, pricing, quote)
+    f = balance.intervals
+    return Design(
+        array=array, storage=offer, investment=quote.investment(offer is not None),
+        npv=projection.npv, bill=charges.system_bill.sum(), savings=charges.bill_saving.sum(),
+        generation_kwh=f.pv_kwh.sum(), import_kwh=f.import_kwh.sum(),
+        export_kwh=f.export_kwh.sum(), sufficiency_pct=100 * balance.self_sufficiency,
+    )
+
+
+def _capacity_designs(base, array, offers, battery, pricing, costs, grid_bill):
+    # Bound temporary matrix sizes independently of the size of the requested grid.
+    batch = max(1, 500_000 // len(base.intervals))
+    total = base.intervals.demand_kwh.sum()
+    generation = base.intervals.pv_kwh.sum()
+    for start in range(0, len(offers), batch):
+        group = offers[start:start+batch]
+        results = evaluate_storage(base, battery, np.array([b.kwh for b in group]), pricing, costs)
+        for i, offer in enumerate(group):
+            quote = costs.model_copy(update={"pv_cost": array.price, "battery_cost": offer.price})
+            investment = quote.investment(True)
+            yield Design(array=array, storage=offer, investment=investment,
+                         npv=results.operating_value[i]-investment, bill=grid_bill-results.savings[i],
+                         savings=results.savings[i], generation_kwh=generation,
+                         import_kwh=results.imports[i], export_kwh=results.exports[i],
+                         sufficiency_pct=100*(1-results.imports[i]/total))
+
+
 def optimise(demand: EnergySeries, weather: Weather, pv: PVSystem, battery: Battery | None,
              tariff: Tariff, costs: Costs, search: Search) -> Solution:
     if search.batteries and battery is None:
         raise ValueError("Enable Battery Storage before adding storage quotes.")
+    if search.grid and (any(a.inverter_kw != pv.inverter_kw for a in search.arrays) or
+                        any(b.charge_kw != battery.charge_kw or b.discharge_kw != battery.discharge_kw
+                            for b in search.batteries)):
+        raise ValueError("Capacity ranges require the active inverter and storage power limits.")
     if not any(demand.kwh):
         raise ValueError("Self-sufficiency requires positive total demand.")
+    if costs.grant > min(a.price for a in search.arrays) + costs.installation:
+        raise ValueError("The grant exceeds the smallest PV-only installed cost. Check the grant or minimum size.")
     designs = []
     for array in search.arrays:
-        system = pv.model_copy(update={"capacity_kwp": array.kwp, "inverter_kw": array.inverter_kw})
-        generation = generate(weather, system)
-        series = EnergySeries(source=weather.source, description=weather.provenance,
-                              start=weather.starts[0], minutes=weather.minutes,
-                              kwh=tuple(generation.intervals.ac_kwh))
-        base = simulate(demand, series)
+        base = _base(demand, weather, pv, array)
         if not designs:
             pricing = price_intervals(base, tariff)
             if not pricing.full_year:
@@ -156,28 +216,24 @@ def optimise(demand: EnergySeries, weather: Weather, pv: PVSystem, battery: Batt
             designs.append(Design(array=None, storage=None, investment=0., npv=0.,
                                   bill=grid_bill, savings=0., generation_kwh=0.,
                                   import_kwh=sum(demand.kwh), export_kwh=0., sufficiency_pct=0.))
-        for offer in (None, *search.batteries):
-            balance = base
-            if offer is not None:
-                # Start at reserve so buying more storage never creates free usable energy.
-                store = battery.model_copy(update={"capacity_kwh": offer.kwh, "charge_kw": offer.charge_kw,
-                                                    "discharge_kw": offer.discharge_kw,
-                                                    "initial_pct": battery.min_pct})
-                balance = dispatch(base.intervals, store)
-            quote = Costs.model_validate({**costs.model_dump(), "pv_cost": array.price,
-                                          "battery_cost": offer.price if offer else 0.})
-            charges = bills(balance, pricing)
-            projection = project(balance, pricing, quote)
-            f = balance.intervals
-            designs.append(Design(
-                array=array, storage=offer, investment=quote.investment(offer is not None),
-                npv=projection.npv, bill=charges.system_bill.sum(), savings=charges.bill_saving.sum(),
-                generation_kwh=f.pv_kwh.sum(), import_kwh=f.import_kwh.sum(),
-                export_kwh=f.export_kwh.sum(), sufficiency_pct=100 * balance.self_sufficiency,
-            ))
+        designs.append(_single_design(base, array, None, battery, pricing, costs))
+        if search.grid and search.batteries:
+            designs.extend(_capacity_designs(base, array, search.batteries, battery, pricing, costs, grid_bill))
+        else:
+            designs.extend(_single_design(base, array, offer, battery, pricing, costs)
+                           for offer in search.batteries)
+    winner = choose(designs, search)
+    chosen = designs[winner]
+    if search.grid and chosen.storage:
+        # Replay independently through the same scalar path as Run analysis.
+        check = _single_design(_base(demand, weather, pv, chosen.array), chosen.array,
+                               chosen.storage, battery, pricing, costs)
+        for key in ("npv", "bill", "savings", "import_kwh", "export_kwh", "sufficiency_pct"):
+            if not isclose(getattr(chosen, key), getattr(check, key), rel_tol=1e-10, abs_tol=1e-7):
+                raise ArithmeticError("Capacity search disagrees with the single-system simulation.")
     context = RunContext(start=demand.start, end=demand.end, demand_kwh=designs[0].import_kwh,
                          demand_minutes=demand.minutes, weather_minutes=weather.minutes,
                          intervals=len(base.intervals), source=weather.source, site=weather.site,
                          system=pv, battery=battery, tariff=tariff, costs=costs)
-    return Solution(search=search, designs=tuple(designs), context=context, winner=choose(designs, search),
+    return Solution(search=search, designs=tuple(designs), context=context, winner=winner,
                     currency=tariff.currency, price_year=costs.price_year, years=costs.years)

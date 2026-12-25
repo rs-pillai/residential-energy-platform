@@ -147,3 +147,17 @@ def test_source_controls_are_mounted_once_outside_route_content(client):
         assert key + "-clear" in [b.get("id") for b in components(panel, "Button")]
     assert sorted(u["id"] for u in components(shell, "Upload")) == ["demand-file", "library-import", "solar-file"]
     assert {s["id"] for s in components(main["children"], "Store")} >= {"solar-weather", "demand-hourly"}
+
+
+def test_optimisation_ranges_mounted_and_edits_invalidate(client):
+    shell = client.get("/_dash-layout").get_json()
+    options = next(c for c in components(shell, "RadioItems") if c["id"] == "opt-mode")
+    assert options["value"] == "range"
+    assert {o["value"] for o in options["options"]} == {"range", "quotes"}
+    fields = {f"opt-{tech}-{key}" for tech in ("pv", "battery")
+              for key in ("minimum", "maximum", "step", "fixed", "rate")}
+    assert fields <= {c["id"] for c in components(shell, "Input")}
+    keys = fields | {"opt-mode"}
+    assert keys <= {s["id"] for s in app.callback_map["opt-answer.data"]["state"]}
+    assert keys <= {s["id"] for s in app.callback_map["opt-revision.data"]["inputs"]}
+    assert keys <= {s["id"] for s in app.callback_map["library-save-data.data"]["state"]}

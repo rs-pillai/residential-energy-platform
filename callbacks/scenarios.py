@@ -6,7 +6,7 @@ from dash import ClientsideFunction, Input, Output, State, ctx, no_update, set_p
 
 from callbacks.balance import BATTERY_FIELDS
 from callbacks.economics import BAND, COSTS, TARIFF, message
-from callbacks.optimisation import CONTROLS, MODELS
+from callbacks.optimisation import CONTROLS, MODELS, RANGE_CONTROLS, grid_from_form
 from callbacks.solar import FIELDS
 from services.scenarios import capture, decode, import_file
 
@@ -33,6 +33,14 @@ def restore(project, profiles):
         "opt-arrays": p.arrays, "opt-stores": p.stores, "opt-budget": p.budget, "opt-target": p.target,
         "library-notes": p.notes, "library-name": p.name,
     }
+    values["opt-mode"] = "range" if p.grid else "quotes"
+    for tech in ("pv", "battery"):
+        axis = getattr(p.grid, tech) if p.grid else None
+        if axis:
+            values.update({f"opt-{tech}-{k}": v for k, v in axis.model_dump().items()})
+        else:
+            values[f"opt-{tech}-rate"] = None
+            values[f"opt-{tech}-fixed"] = 0
     if p.archive:
         values["solar-year"] = weather.starts[0].year
     for prefix, model in (("battery", p.battery), ("costs", p.costs), ("tariff", p.tariff), ("solar", p.system)):
@@ -63,11 +71,11 @@ def register_callbacks(app):
                   *[State(k, "value") for k in ("demand-zone", "demand-step", "demand-season",
                                                 "summer-months", "winter-months")],
                   State("solar-weather", "data"), State("solar-file", "contents"), State("solar-file", "filename"),
-                  *[State(k, "data") for k in MODELS], *[State(k, "value") for k in CONTROLS],
+                  *[State(k, "data") for k in MODELS], *[State(k, "value") for k in (*CONTROLS, *RANGE_CONTROLS)],
                   *[State("solar-"+k, "value") for k in FIELDS], prevent_initial_call=True,
                   running=[(Output("library-save", "disabled"), True, False)])
     def save(_, contents, name, notes, demand, filename, zone, interval, season, summer, winter,
-             weather, solar, solar_name, battery, tariff, costs, arrays, stores, budget, target, *pv):
+             weather, solar, solar_name, battery, tariff, costs, arrays, stores, budget, target, mode, *values):
         try:
             if ctx.triggered_id == "library-import":
                 if not contents:
@@ -75,9 +83,12 @@ def register_callbacks(app):
                 project, summary, _ = import_file(contents)
                 set_props("library-import", {"contents": None, "filename": None})
             else:
+                n = len(RANGE_CONTROLS)-1
+                grid = grid_from_form(mode, values[:n], battery)
+                pv = values[n:]
                 project, summary = capture(name, notes, demand, filename, zone, interval, season, summer,
                                            winter, weather, solar, solar_name, dict(zip(FIELDS, pv)),
-                                           battery, tariff, costs, arrays, stores, budget, target)
+                                           battery, tariff, costs, arrays, stores, budget, target, grid)
             return {"summary": summary, "payload": project.model_dump_json()}
         except (ValueError, ArithmeticError) as exc:
             return {"error": str(exc)}

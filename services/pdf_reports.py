@@ -320,8 +320,17 @@ def optimisation_pdf(solution: Solution) -> bytes:
          f"Discharge {win['discharge_kw']:g} kW"),
         ("Solver", "Pyomo + HiGHS • Optimum cross-checked against all feasible options"),
     ]
-    r.table(504, ("Selection", "Evidence"), body, [26, 74], 23, left=(0, 1))
-    r.text(LEFT, 733, "Only listed equipment combinations were tested. Other capacities and dispatch policies are outside this search.", 9, MUTED)
+    if s.grid:
+        body[0] = ("Capacity search", f"{len(s.arrays)} PV sizes x ({len(s.batteries)} battery sizes + PV alone) + grid only")
+        for label, axis, unit in (("PV", s.grid.pv, "kWp"), ("Battery", s.grid.battery, "kWh")):
+            if axis:
+                body.append((label + " range", f"{axis.minimum:g} to {axis.maximum:g} {unit} • Step {axis.step:g} • "
+                             f"{solution.currency} {axis.fixed:g} fixed + {axis.rate:g} per {unit}"))
+        scope = "All capacity pairs were tested at the specified steps, including upper limits. Power limits stay fixed."
+    else:
+        scope = "Only listed equipment combinations were tested. Other capacities and dispatch policies are outside this search."
+    r.table(504, ("Selection", "Evidence"), body, [26, 74], 19 if s.grid else 23, left=(0, 1))
+    r.text(LEFT, 733, scope, 9, MUTED)
     r.text(LEFT, 752, "A minimum coverage constraint can require a negative NPV. Ties favour less capital, then input order.", 9, MUTED)
     ordered = sorted(data, key=lambda d: (d["status"] != "Selected", -d["npv"]))
     for start in range(0, len(data), 26):

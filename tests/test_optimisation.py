@@ -202,3 +202,118 @@ def test_catalogue_cannot_silently_skip_or_repeat_a_design(inputs):
     for rows in (solution.designs[:-1], solution.designs[:-1]+(solution.designs[1],)):
         with pytest.raises(ValueError, match="Incomplete catalogue"):
             Solution.model_validate(dict(data, designs=rows))
+
+
+def ranges():
+    return dict(pv=dict(minimum=0, maximum=3, step=.25, rate=700, fixed=0),
+                battery=dict(minimum=0, maximum=2, step=.25, rate=500, fixed=0))
+
+
+def test_capacity_search_full_product_and_household_timing(inputs):
+    from itertools import product
+
+    inputs.update(grid=ranges(), arrays="", stores="")
+    solution = run_search(**inputs)
+    assert Solution.model_validate_json(solution.model_dump_json()) == solution
+    assert len(solution.designs) == 109
+    keys = [(d.array.kwp, d.storage.kwh if d.storage else 0) for d in solution.designs[1:]]
+    assert keys == list(product([i/4 for i in range(1, 13)], [i/4 for i in range(9)]))
+    for (pv, battery), design in zip(keys, solution.designs[1:], strict=True):
+        direct = min(1, pv)
+        discharge = min(1, max(0, pv-1), battery)
+        assert design.import_kwh == pytest.approx((2-direct-discharge)*4380)
+        assert design.export_kwh == pytest.approx((pv-direct-discharge)*4380)
+        assert design.npv == pytest.approx((direct+discharge)*4380*.30-pv*700-battery*500)
+    assert keys[solution.winner-1] == (2., 1.)
+    assert solution.designs[solution.winner].npv == pytest.approx(728.)
+    profile = EnergySeries.model_validate_json(inputs["load"])
+    inputs["load"] = profile.model_copy(update={"kwh": (2., 0.)*4380}).model_dump_json()
+    moved = run_search(**inputs)
+    assert moved.context.demand_kwh == solution.context.demand_kwh
+    assert keys[moved.winner-1] == (2., 0.)
+    assert moved.designs[moved.winner].npv == pytest.approx(1228.)
+
+
+def test_range_matches_every_individually_priced_system(inputs):
+    from io import StringIO, BytesIO
+    from pypdf import PdfReader
+    from services.reports import optimisation_csv
+    from services.pdf_reports import optimisation_pdf
+
+    grid = dict(pv=dict(minimum=1.1, maximum=2.3, step=.8, rate=600, fixed=100),
+                battery=dict(minimum=.5, maximum=1.2, step=.6, rate=250, fixed=50))
+    inputs["settings"].update(charge_pct=86, discharge_pct=91, min_pct=10, max_pct=95,
+                              initial_pct=70, charge_kw=.8, discharge_kw=.6)
+    inputs["system"]["inverter_kw"] = 2.2
+    inputs["plan"].update(daily=20, export_rate=4, bands=[
+        dict(days="Weekdays", start="21:45", end="03:10", import_rate=11, export_rate=-2)])
+    inputs["finance"].update(years=4, degradation_pct=1, escalation_pct=3, discount_pct=4,
+                             annual_battery=6, grant=150, installation=200, battery_every=2,
+                             replacement_cost=200, inverter_every=3, inverter_cost=100)
+    inputs.update(budget=1600, target=40, arrays="1.1,760\n1.9,1240\n2.3,1480",
+                  stores=".5,175\n1.1,325\n1.2,350")
+    result = run_search(**inputs, grid=grid)
+    catalogue = run_search(**inputs)
+    assert result.winner == catalogue.winner
+    for candidate, row in zip(result.designs, catalogue.designs, strict=True):
+        assert candidate.array == row.array and candidate.storage == row.storage
+        for field in ("investment", "npv", "bill", "savings", "generation_kwh",
+                      "import_kwh", "export_kwh", "sufficiency_pct"):
+            assert getattr(candidate, field) == pytest.approx(getattr(row, field), abs=1e-7)
+    rows = pd.read_csv(StringIO(optimisation_csv(result)))
+    assert len(rows) == 13 and rows.pv_range_step.eq(.8).all()
+    assert rows.battery_range_rate.eq(250).all()
+    assert rows.status.str.contains("Over budget").any()
+    page = PdfReader(BytesIO(optimisation_pdf(result))).pages[0].extract_text()
+    assert "Capacity search" in page and "1.1 to 2.3 kWp" in page and "250 per kWh" in page
+
+
+def test_range_no_battery_grid_only_and_infeasible(inputs):
+    inputs.update(settings=None, grid=dict(pv=dict(minimum=.2, maximum=.2, step=1, rate=1e5)))
+    result = run_search(**inputs)
+    assert result.winner == 0 and len(result.designs) == 2
+    inputs.update(target=20)
+    with pytest.raises(ValueError, match="No option"):
+        run_search(**inputs)
+
+
+@pytest.mark.parametrize("changes", [dict(minimum=-1), dict(maximum=.0), dict(maximum=1001),
+                                     dict(minimum=5), dict(step=0), dict(step=-1), dict(step=1e-100),
+                                     dict(rate=-1), dict(rate=None), dict(rate=float("nan")),
+                                     dict(fixed=-1), dict(rate=1e9), dict(step=.001)])
+def test_bad_ranges_rejected_before_simulation(inputs, changes):
+    grid = ranges()
+    grid["pv"].update(changes)
+    with pytest.raises(ValueError):
+        run_search(**inputs, grid=grid)
+
+
+def test_capacity_endpoints_do_not_duplicate_or_drift():
+    from engine.sizing import CapacityRange
+    assert CapacityRange(minimum=.1, maximum=.35, step=.1).sizes() == (.1, .2, .3, .35)
+    assert CapacityRange(minimum=.1, maximum=.3, step=.1).sizes() == (.1, .2, .3)
+    assert CapacityRange(minimum=0, maximum=.1, step=2).sizes() == (.1,)
+
+
+def test_batched_dispatch_matches_irregular_chronology_and_opening_stock():
+    import numpy as np
+    from engine.balance import Battery, dispatch
+    from engine.range_dispatch import grid_flows
+
+    random = np.random.default_rng(123)
+    battery = Battery(capacity_kwh=4, charge_kw=1.7, discharge_kw=1.1, min_pct=10,
+                      max_pct=90, initial_pct=10, charge_pct=93, discharge_pct=89)
+    usable = np.array([.08, 3.2, 8.0])
+    for count in (1, 2, 5, 181, 8760):
+        load = random.uniform(0, .6, count)
+        solar = random.uniform(0, .7, count)
+        minutes = random.integers(1, 61, count)
+        initial = usable * [0, .5, 1]
+        buys, sells, end = grid_flows(load, solar, minutes/60, battery, usable, initial)
+        frame = pd.DataFrame(dict(minutes=minutes, demand_kwh=load, pv_kwh=solar))
+        for i, size in enumerate([.1, 4, 10]):
+            pack = battery.model_copy(update={"capacity_kwh": size})
+            f = dispatch(frame, pack, size*.1 + initial[i]).intervals
+            np.testing.assert_allclose(buys[i], f.import_kwh, atol=1e-10)
+            np.testing.assert_allclose(sells[i], f.export_kwh, atol=1e-10)
+            assert end[i] == pytest.approx(f.soc_end_kwh.iloc[-1] - size*.1, abs=1e-10)

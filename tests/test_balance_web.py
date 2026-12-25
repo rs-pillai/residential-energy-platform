@@ -163,14 +163,20 @@ def test_sensitivity_error_hides_results():
     assert "Household Demand" in error["error"]
 
 
-def test_scenario_callbacks_restore_inputs_and_charts():
+@pytest.mark.parametrize("mode", ["range", "quotes"])
+def test_scenario_callbacks_restore_inputs_and_charts(mode):
     weather = invoke("solar-weather.data", 1, "CSV", 54, -6, 2024, encode(WEATHER), "weather.csv", None, None)
     resource = weather["response"]["solar-weather"]["data"]
     saved = invoke("library-save-data.data", 1, None, "Review", "Notes", encode(DEMAND), "load.csv",
                    "UTC", "auto", "Summer", [6], [12], resource, encode(WEATHER), "weather.csv",
-                   None, None, None, "", "", None, 0, *PV)["response"]["library-save-data"]["data"]
+                   None, None, None, "", "", None, 0, mode, .35, 6, .35, 900, 0,
+                   1, 15, 1, None, 0, *PV)["response"]["library-save-data"]["data"]
     assert saved["summary"]["imports"] == 1
     applied = invoke("library-applied.children", {"payload": saved["payload"]})["sideUpdate"]
+    assert applied["opt-mode"]["value"] == mode
+    if mode == "range":
+        assert applied["opt-pv-step"]["value"] == .35
+        assert applied["opt-pv-rate"]["value"] == 900
     assert applied["solar-restore"]["data"]["weather"] == resource
     assert applied["solar-weather"]["data"] == resource
     assert EnergySeries.model_validate_json(applied["balance-demand"]["data"]).kwh == (0, 2)
