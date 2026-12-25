@@ -7,12 +7,6 @@ from config import APP_NAME
 from ui import INPUTS
 
 NAME = "Battery Storage"
-dash.register_page(
-    __name__, name=NAME, path="/battery-storage", title=f"{NAME} · {APP_NAME}",
-    order=4, group=INPUTS, icon="battery", available=True,
-    summary="Set battery limits and compare grid use",
-)
-
 
 def field(key, label, unit, value, maximum=100):
     return html.Div([
@@ -25,11 +19,14 @@ def field(key, label, unit, value, maximum=100):
     ])
 
 
-layout = html.Section([
+layout = html.Div([
     html.Div([
         html.Div([html.H1(NAME), html.P("Store surplus PV to meet later household demand.")]),
         dcc.Link("Simulation Results →", href="/simulation-results", className="template-link"),
     ], className="demand-title"),
+], id="battery-heading")
+
+panel = html.Section([
     html.Div([
         dcc.Checklist([{"label": "Include a battery in this simulation", "value": "on"}], [],
                       id="battery-enabled", persistence=True, persistence_type="memory"),
@@ -64,4 +61,11 @@ layout = html.Section([
                "The battery covers deficits before the grid. Grid charging and battery "
                "export are disabled. The final charge is reported without forcing a reset."),
     ], className="solar-method"),
-])
+], id="battery-panel", className="input-panel")
+
+dash.register_page(
+    __name__, name=NAME, path="/battery-storage", title=f"{NAME} · {APP_NAME}",
+    order=4, group=INPUTS, icon="battery", available=True,
+    summary="Set battery limits and compare grid use",
+    input_panel=panel,
+)

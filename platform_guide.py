@@ -18,7 +18,7 @@ def guide_content():
                "Open Simulation Results and select Run analysis. For energy alone, leave bills and investment off."),
               ("Working in one tab", "Use the sidebar to change pages. Validated demand and PV intervals "
                "stay in this tab with the files, settings and charts. Clear file on Household Demand or "
-               "Clear weather on Solar Resource removes that input. Reloading or closing the tab clears all inputs. "
+               "Clear weather on Solar Resource removes that input. Reloading clears unsaved inputs. Saved Scenarios keeps explicit copies in this browser. "
                "Your phone and Mac have separate sessions."),
               ("Privacy and downloads", "Files are processed in memory by the Dash server on your Mac. "
                "Online weather requests share coordinates when you click Load weather or Retry PVGIS. "
@@ -101,6 +101,10 @@ def guide_content():
               ("Bills and investment", "Savings compare grid-only supply with the selected system on identical "
                "dates. They exclude ownership costs until the cash flow calculation. Bill savings can be negative. "
                "A short run is never extrapolated. Project returns use the enabled system and current quotes."),
+              ("Simulation reports", "After Run analysis, Download simulation PDF gives the energy balance, figures, "
+               "key assumptions and available financial results. Download simulation CSV includes interval energy "
+               "and bills, summary values and annual cash flows when available. Filter record_type to separate "
+               "assumption, summary, interval and cash_flow rows. Export before leaving the page."),
               ("Explore and export", "Hover or tap the plots, drag to zoom and select legend entries to toggle "
                "series. The balance CSV gives UTC starts, minutes and kWh. The bills CSV gives effective prices, "
                "charges and credits in major currency units. Scroll or sort the annual table and download the "
@@ -122,11 +126,46 @@ def guide_content():
                "appear as gaps or dashes. Download study CSV includes all metrics. Editing inputs clears the "
                "comparison and leaves your original configuration available for another run.")),
         topic("/optimisation", "Optimisation",
-              ("Planned section", "Run optimisation is disabled. The next phase will need a defined objective, "
-               "equipment choices, size-dependent costs and operating constraints. Run analysis evaluates one "
-               "configuration only. No optimal sizing or automatic dispatch search is currently performed.")),
+              ("Before sizing", "Load one full local year of positive demand and matching historical weather. "
+               "Enable a tariff and complete Costs and Finance, including the current PV price. Enable Battery "
+               "Storage for storage options. Use a consistent currency and price year."),
+              ("Enter real quotes", "Enter one size and total price per line, separated by commas. For example, "
+               "4, 5000, 3.6 describes 4 kWp including a 3.6 kW inverter. For storage, 5, 2500, 2, 3 describes "
+               "5 kWh with 2 kW charging and 3 kW discharging. Omit the power fields to use current limits. "
+               "Omit currency signs and thousands separators. Blank lists use current equipment and prices. "
+               "List any zero price explicitly. Nonempty lists replace the corresponding choices."),
+              ("Objective and limits", "Run optimisation selects the highest project NPV relative to grid-only "
+               "supply. Set a maximum investment after grant and a minimum first-year share of demand met by PV. "
+               "The search tests every PV quote alone and with each listed battery, plus grid-only supply. "
+               "Ties favour lower investment. A positive target can force a negative NPV."),
+              ("Assumptions", "Only quoted combinations are eligible. Check roof space and hardware compatibility "
+               "before entering them. Generation includes inverter clipping. Storage starts at reserve and serves "
+               "household deficits from prior PV surplus. Installation, grant, maintenance and replacement "
+               "assumptions remain fixed across sizes. Storage costs are omitted for PV alone."),
+              ("Search coverage", "Three PV offers and two battery offers give six paired systems, three PV-only "
+               "systems and one grid-only option. Blank lists test the current system sizes only. The model computes "
+               "energy flows and cash flows first. HiGHS selects among those designs. Timing depends on your data, "
+               "catalogue and horizon. It does not search unlisted sizes or alternative operating schedules."),
+              ("Download reports", "Use Download comparison CSV for all designs, limits, assumptions and results. "
+               "Download optimisation PDF gives a chart, an option table, exclusions and the assumptions. "
+               "Export before applying a design or changing inputs."),
+              ("Using the result", "Inspect the options. Apply selected "
+               "system updates the forms, including initial charge and quoted prices. Inherited power limits are "
+               "written into the lists. Grid-only supply has no equipment to apply. Save the active configuration "
+               "on Saved Scenarios. Re-enable storage to reuse battery quotes after applying PV alone.")),
         topic("/saved-scenarios", "Saved Scenarios",
-              ("Planned section", "The empty grid shows the planned scenario name, description and update date. "
-               "Saving and restoring runs is not implemented. Keep source CSVs, coordinates, weather year, "
-               "equipment settings and tariff and cost assumptions alongside your exported results.")),
+              ("Create", "Load demand and matching weather, choose your system and enable the optional inputs "
+               "you want to include. Give the project a unique name. Save scenario recalculates the active "
+               "configuration over the full demand period. Use a new name to create a variant."),
+              ("What is saved", "The snapshot includes the demand CSV, month filters, weather CSV or archived "
+               "ERA5 data, site, PV settings, enabled battery, tariff and finance settings, sizing lists, budget "
+               "and target. Saving keeps a calculated summary. Download detailed results separately."),
+              ("Compare or restore", "Scroll across the table for coverage, currency, project life and price year. "
+               "Missing returns need a full local year and enabled financial inputs. Load scenario replaces the "
+               "active forms and recreates plots without contacting a weather service. Run analysis or optimisation "
+               "again to see detailed results. Delete removes only the selected library entry after confirmation."),
+              ("Storage and privacy", "Projects are stored in this browser for this exact site address. Other "
+               "devices and browser profiles have separate libraries. Clearing site data can erase projects. "
+               "Export JSON for a portable backup and import it on the other device. Keep backups private. "
+               "They contain household data, location and prices. Imports are validated and recalculated.")),
     ]

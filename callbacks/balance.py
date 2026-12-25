@@ -7,6 +7,8 @@ from dash import Input, Output, State, ctx, dcc, html, no_update, set_props
 from callbacks.charts import chart
 from callbacks.economics import billing_results, financial_links, projection_results
 from services.economics import analyse
+from services.pdf_reports import simulation_pdf
+from services.reports import Simulation, simulation_csv
 from services.balance import read_series, run_balance, validate_battery
 
 BATTERY_FIELDS = ("capacity_kwh", "initial_pct", "min_pct", "max_pct",
@@ -169,7 +171,16 @@ def display(clicks, selection, load, pv, settings, tariff, costs):
         financial = billing_results(run) if run.charges is not None else []
         if run.costs:
             financial.extend(projection_results(run))
-        return links, sections[:3] + financial + sections[3:]
+        snapshot = Simulation(load=load, pv=pv, battery=settings, selection=selection, tariff=tariff, costs=costs)
+        exports = html.Div([
+            html.Div([html.H2("Simulation report"), html.P("Assumptions, energy flows and available financial results")]),
+            html.Div([
+                html.Button("Download simulation CSV", id="sim-csv", className="template-link"),
+                html.Button("Download simulation PDF", id="sim-pdf", className="run-primary"),
+            ], className="report-buttons"),
+            dcc.Store(id="sim-snapshot", data=snapshot.model_dump_json()),
+        ], className="report-bar")
+        return links, [exports] + sections[:3] + financial + sections[3:]
     except (ValueError, ArithmeticError) as exc:
         return links, notice(exc, True)
 
@@ -196,3 +207,18 @@ def register_callbacks(app):
         except (ValueError, ArithmeticError):
             return no_update
         return dcc.send_data_frame(run.intervals.to_csv, "energy-balance.csv", date_format="%Y-%m-%dT%H:%MZ")
+
+    @app.callback(Output("sim-download", "data"), Output("sim-feedback", "children"),
+                  Input("sim-csv", "n_clicks", allow_optional=True),
+                  Input("sim-pdf", "n_clicks", allow_optional=True),
+                  State("sim-snapshot", "data", allow_optional=True), prevent_initial_call=True)
+    def report(csv_clicks, pdf_clicks, snapshot):
+        if not (csv_clicks or pdf_clicks):
+            return no_update, no_update
+        try:
+            run, context = Simulation.model_validate_json(snapshot).replay()
+            if ctx.triggered_id == "sim-pdf":
+                return dcc.send_bytes(simulation_pdf(run, context), "simulation.pdf", type="application/pdf"), None
+            return dcc.send_string(simulation_csv(run, context), "simulation.csv", type="text/csv"), None
+        except (ValueError, ArithmeticError):
+            return no_update, notice("Could not verify the simulation. Run analysis again before exporting.", True)

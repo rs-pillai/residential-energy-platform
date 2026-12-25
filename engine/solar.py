@@ -78,7 +78,11 @@ class Weather(Inputs):
 class Generation:
     intervals: pd.DataFrame
     hours: float
-    capacity_kwp: float
+    system: PVSystem
+
+    @property
+    def capacity_kwp(self) -> float:
+        return self.system.capacity_kwp
 
     @property
     def energy_kwh(self) -> float:
@@ -140,4 +144,4 @@ def generate(weather: Weather, system: PVSystem) -> Generation:
     }, index=starts)
     if not np.isfinite(frame.to_numpy()).all():
         raise ValueError("The PV model returned non-finite values. Check the site and weather.")
-    return Generation(frame, hours, system.capacity_kwp)
+    return Generation(frame, hours, system)

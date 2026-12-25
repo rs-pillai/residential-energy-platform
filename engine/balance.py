@@ -8,6 +8,8 @@ import numpy as np
 import pandas as pd
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
+from engine.solar import PVSystem, Site
+
 
 class Inputs(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid", frozen=True, allow_inf_nan=False)
@@ -18,6 +20,9 @@ class EnergySeries(Inputs):
 
     source: Literal["Demand", "ERA5", "PVGIS", "CSV"]
     description: str = Field(max_length=800)
+    # Keep the actual generation assumptions attached to the AC vector.
+    system: PVSystem | None = None
+    site: Site | None = None
     start: AwareDatetime
     minutes: int = Field(ge=1, le=60)
     kwh: tuple[Annotated[float, Field(ge=0)], ...] = Field(min_length=2, max_length=110_000)

@@ -16,7 +16,7 @@ WEATHER = ("timestamp,ghi_wm2,dni_wm2,dhi_wm2,temp_air_c,wind_ms\n"
 PV = [4, 4, 0, 180, 0, 100, 0]
 
 
-def invoke(output, *values):
+def invoke(output, *values, trigger=0):
     client = app.server.test_client()
     client.get("/")
     key, = [k for k in app.callback_map if output in k]
@@ -28,7 +28,7 @@ def invoke(output, *values):
     response = client.post("/_dash-update-component", json={
         "output": key, "outputs": [o.to_dict() for o in out] if isinstance(out, list) else out.to_dict(),
         "inputs": args[:n], "state": args[n:],
-        "changedPropIds": [args[0]["id"] + "." + args[0]["property"]],
+        "changedPropIds": [args[trigger]["id"] + "." + args[trigger]["property"]],
     })
     assert response.status_code == 200
     return response.get_json()
@@ -41,7 +41,7 @@ def encode(text):
 @pytest.fixture
 def profiles():
     load = invoke("demand-filename.children", encode(DEMAND), "load.csv", "UTC", "auto")
-    weather = invoke("solar-weather.data", 1, "CSV", 54, -6, 2024, encode(WEATHER), "weather.csv", None)
+    weather = invoke("solar-weather.data", 1, "CSV", 54, -6, 2024, encode(WEATHER), "weather.csv", None, None)
     solar = invoke("solar-output.children", weather["response"]["solar-weather"]["data"], *PV)
     return load["sideUpdate"]["balance-demand"]["data"], solar["sideUpdate"]["balance-pv"]["data"]
 
@@ -132,7 +132,7 @@ def test_complete_year_grid_matches_cash_flow_download():
 
 
 def test_sensitivity_run_metric_switch_and_csv(profiles):
-    weather = invoke("solar-weather.data", 1, "CSV", 54, -6, 2024, encode(WEATHER), "weather.csv", None)
+    weather = invoke("solar-weather.data", 1, "CSV", 54, -6, 2024, encode(WEATHER), "weather.csv", None, None)
     payload = weather["response"]["solar-weather"]["data"]
     result = invoke("sweep-answer.data", 1, {"version": 7}, "load.scale", 50, 150, 3, [], *profiles,
                     None, None, None, payload, *PV)["response"]["sweep-answer"]["data"]
@@ -161,3 +161,79 @@ def test_sensitivity_error_hides_results():
         assert invoke("sweep-results.hidden", invalid)["response"]["sweep-results"]["hidden"]
         assert invoke("sweep-view.children", "bill", invalid)["response"]["sweep-view"]["children"] is None
     assert "Household Demand" in error["error"]
+
+
+def test_scenario_callbacks_restore_inputs_and_charts():
+    weather = invoke("solar-weather.data", 1, "CSV", 54, -6, 2024, encode(WEATHER), "weather.csv", None, None)
+    resource = weather["response"]["solar-weather"]["data"]
+    saved = invoke("library-save-data.data", 1, None, "Review", "Notes", encode(DEMAND), "load.csv",
+                   "UTC", "auto", "Summer", [6], [12], resource, encode(WEATHER), "weather.csv",
+                   None, None, None, "", "", None, 0, *PV)["response"]["library-save-data"]["data"]
+    assert saved["summary"]["imports"] == 1
+    applied = invoke("library-applied.children", {"payload": saved["payload"]})["sideUpdate"]
+    assert applied["solar-restore"]["data"]["weather"] == resource
+    assert applied["solar-weather"]["data"] == resource
+    assert EnergySeries.model_validate_json(applied["balance-demand"]["data"]).kwh == (0, 2)
+    assert EnergySeries.model_validate_json(applied["balance-pv"]["data"]).kwh == (2, 2)
+    assert applied["active-tariff"]["data"] is None
+    assert applied["demand-file"]["contents"] == encode(DEMAND)
+    assert applied["demand-season"]["value"] == "Summer"
+    assert applied["battery-enabled"]["value"] == []
+    assert applied["tariff-enabled"]["value"] == []
+    assert applied["solar-capacity_kwp"]["value"] == 4
+    invalid = invoke("library-applied.children", {"payload": "{}"})
+    assert "sideUpdate" not in invalid and "Invalid scenario" in str(invalid)
+
+
+def test_sizing_ui_exports_and_keeps_battery_quotes_when_applying_pv_only():
+    from engine.optimisation import ArrayOffer, Design, Search, Solution, StoreOffer
+
+    array = ArrayOffer(kwp=4, inverter_kw=3, price=1200)
+    pack = StoreOffer(kwh=5, price=2000, charge_kw=2, discharge_kw=3)
+    search = Search(arrays=(array,), batteries=(pack,))
+    grid = Design(array=None, storage=None, investment=0, npv=0, bill=600, savings=0,
+                  generation_kwh=0, import_kwh=2000, export_kwh=0, sufficiency_pct=0)
+    pv = Design(array=array, storage=None, investment=1200, npv=250, bill=300, savings=300,
+                generation_kwh=1500, import_kwh=1000, export_kwh=500, sufficiency_pct=50)
+    storage = pv.model_copy(update={"storage": pack, "investment": 3200, "npv": -1750})
+    payload = Solution(designs=(grid, pv, storage), search=search, winner=1, currency="GBP",
+                       price_year=2026, years=5).model_dump_json()
+    page = invoke("opt-result.children", payload)
+    assert "Verified optimum" in str(page) and "AgGrid" in str(page)
+    assert not page["response"]["opt-apply"]["disabled"]
+    downloaded = invoke("opt-download.data", 1, payload)
+    frame = pd.read_csv(StringIO(downloaded["response"]["opt-download"]["data"]["content"]))
+    assert frame.status.tolist() == ["Eligible", "Selected", "Eligible"]
+    assert frame.npv.tolist() == [0, 250, -1750]
+    changes = invoke("opt-applied.children", 1, 1, payload, 10)["sideUpdate"]
+    assert changes["battery-enabled"]["value"] == []
+    assert changes["opt-stores"]["value"] == "5.0, 2000.0, 2.0, 3.0"
+    assert changes["solar-inverter_kw"]["value"] == 3
+    assert changes["costs-pv_cost"]["value"] == 1200
+
+
+def test_simulation_report_buttons_and_downloads(profiles):
+    import base64
+    from io import BytesIO
+    from pypdf import PdfReader
+
+    output = invoke("balance-output.children", 1, [], *profiles, None, None, None)
+    components = output["response"]["balance-output"]["children"]
+    assert "Download simulation CSV" in str(components) and "Download simulation PDF" in str(components)
+    snapshot = components[0]["props"]["children"][-1]["props"]["data"]
+    csv = invoke("sim-download.data", 1, None, snapshot)["response"]["sim-download"]["data"]
+    assert csv["filename"] == "simulation.csv"
+    assert "assumption,capacity_kwp,4.0" in csv["content"]
+    pdf = invoke("sim-download.data", 1, 1, snapshot, trigger=1)["response"]["sim-download"]["data"]
+    assert pdf["filename"] == "simulation.pdf" and pdf["type"] == "application/pdf"
+    doc = PdfReader(BytesIO(base64.b64decode(pdf["content"])))
+    assert "4 kWp DC" in doc.pages[-1].extract_text()
+    assert "sim-download" not in invoke("sim-download.data", 1, None, "{}")["response"]
+
+
+def test_search_count_handles_current_equipment_and_quotes():
+    from callbacks.optimisation import preview
+
+    assert "= 2 options" in preview("", "", None)
+    assert "= 3 options" in preview("", "", {"capacity_kwh": 1})
+    assert "= 10 options" in preview("2,2000\n3,3000\n4,4000", "2,1500\n5,2500", {"capacity_kwh": 1})

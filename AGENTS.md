@@ -2,7 +2,7 @@
 
 ## Current scope
 
-Phase 6 covers one-at-a-time sensitivity analysis. Keep planned features
+Phase 7 covers PV and battery sizing and saved scenarios. Keep planned features
 labelled **Not implemented** until they work end to end. Never use invented
 financial metrics, time series or simulation results in the interface. Stop
 at each requested milestone for review. The roadmap is planning guidance.
@@ -16,8 +16,8 @@ at each requested milestone for review. The roadmap is planning guidance.
   shared components in `ui.py` and local visual assets in `assets/`.
 - Give each Dash Page its own module with a unique route, order, title and
   group. Generate navigation from the registry. Keep layouts free of file
-  access, long calculations and mutable session data. Mount the demand and solar
-  panels once in the browser shell. Test that navigation preserves both sets
+  access, long calculations and mutable session data. Mount input, study and library panels
+  once in the browser shell. Test that navigation preserves both sets
   of data, charts and controls and that clearing one leaves the other intact.
 - Put UI event handlers in `callbacks/`. Translate browser state into service
   requests and render responses. Avoid global mutable user data.
@@ -40,7 +40,7 @@ at each requested milestone for review. The roadmap is planning guidance.
   time axis before displaying output. Never silently sort, impute or drop data.
   For positive total energy, interval energy shares sum to one. Zero-load
   profiles are valid and have no defined shares.
-- Keep uploads transient. Do not log raw records or add cloud sharing buttons.
+- Keep uploads transient except for explicit scenario saves. Do not log raw records or add cloud sharing buttons.
   Regression tests must verify energy conservation across UTC hour and day
   boundaries, offset changes, time-step validation and invalid replacement files.
 
@@ -56,7 +56,7 @@ at each requested milestone for review. The roadmap is planning guidance.
   DC nameplate power, net DC kW, AC kW and interval AC kWh separately. Test
   temperature effects, orientation, losses, clipping, energy closure, changes
   of year, bad files and provider failures. Use offline provider fixtures.
-- Keep browser data transient. Clear previous results when the site or source
+- Archive weather only on explicit scenario saves. Clear previous results when the site or source
   changes. Publish only validated interval energy and metadata for simulation.
 
 ## Energy balance contract
@@ -86,8 +86,8 @@ at each requested milestone for review. The roadmap is planning guidance.
   discount rate, year-zero net expenditure and subsequent year-end cash flows.
   Carry inventory forward, exclude terminal replacements and verify NPV
   independently. Keep tabular values, charts, CSV exports and the guide aligned.
-- Keep Run optimisation disabled until solver behaviour is implemented and
-  benchmarked. Run analysis evaluates exactly one configuration.
+- Run analysis evaluates one active configuration. Sizing must reproduce this
+  analysis when the selected design, prices and reserve have been applied.
 
 ## Sensitivity contract
 
@@ -100,6 +100,33 @@ at each requested milestone for review. The roadmap is planning guidance.
   in standard-rate sweeps. Document assumptions, units and coverage in the UI.
 - Test against single-run results, clipping, storage limits, costs, invalid
   ranges, incomplete years and exported rows. Never infer an optimum.
+
+## Optimisation and scenario contracts
+
+- Maximise real NPV over explicit equipment combinations under complete
+  first-year coverage and the established dispatch policy. Include grid-only
+  supply and PV alone. Begin storage at reserve. Require explicit free offers.
+- Keep Pyomo and HiGHS in the engine. Require optimal termination and a direct
+  independent feasibility and objective check. Test hand-calculated optima,
+  ties, infeasibility, budget, negative NPV, clipping and replacement costs.
+  Never present the result as a continuous optimum or a price forecast.
+- Store projects only on explicit save or import, in browser IndexedDB.
+  Keep the summary and full project in one transaction. Reject duplicates.
+  Do not write user files to the server. Protect JSON exports like raw data.
+- Version the project schema. Validate and replay imports before changing any
+  active form. Never fetch new weather during restore. Test CSV and archive
+  round trips, malformed records, browser refresh, export and import.
+
+## Report contract
+
+- Attach assumptions to the evaluated inputs. Export only a completed run.
+  Keep assumptions, summary values, intervals and annual cash flows distinct.
+  Never infer financial results for missing or incomplete inputs.
+- Check the full ordered catalogue, including PV alone and grid-only supply.
+  Match CSVs and PDFs to the displayed values. Exercise long and short reports,
+  render sample pages and inspect tables, plots and page breaks.
+- Keep PDF generation and CSV formatting in services, independent of Dash.
+  Never persist a household report on the server.
 
 ## Modelling conventions
 
@@ -146,7 +173,5 @@ at each requested milestone for review. The roadmap is planning guidance.
 5. **Economics** — introduce tariffs and baseline bills, then costs and discounted
    cash flows. Expose verified results with Plotly and Dash AG Grid. Stop for review.
 6. **Sensitivity analysis** — controlled one-at-a-time studies and comparisons.
-7. **Optimisation** — agree objectives, feasible size ranges and cost models.
-   Benchmark the solver against known optima before enabling recommendations.
-8. **Reproducible scenarios** — save versioned inputs, run metadata and results.
-   Verify reloads and comparisons.
+7. **Optimisation and scenarios** — benchmark catalogue sizing with Pyomo and
+   HiGHS. Save, restore and compare versioned browser projects. Stop for review.

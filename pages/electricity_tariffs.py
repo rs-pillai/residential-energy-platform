@@ -8,10 +8,6 @@ from economy_ui import choice, field, heading, panel
 from ui import INPUTS
 
 NAME = "Electricity Tariffs"
-dash.register_page(__name__, name=NAME, path="/electricity-tariffs", order=5, group=INPUTS,
-                   title=f"{NAME} · {APP_NAME}", icon="bolt", available=True,
-                   summary="Price imports, exports and standing charges")
-
 
 def time_band(number):
     key = f"band-{number}-"
@@ -27,9 +23,12 @@ def time_band(number):
     ], id=f"band-{number}", hidden=True)
 
 
-layout = html.Section([
-    heading(NAME, "Compare grid-only and solar bills on the same tariff.",
-            "tariff", "Include electricity bills in analysis"),
+title, switches, status = heading(NAME, "Compare grid-only and solar bills on the same tariff.",
+            "tariff", "Include electricity bills in analysis")
+layout = html.Div(title, id="tariff-heading")
+
+inputs = html.Section([
+    switches, status,
     html.Div([
         panel("Standard rates", [
             field("tariff-import_rate", "Import rate", "/kWh", placeholder="Required"),
@@ -59,4 +58,9 @@ layout = html.Section([
         dcc.Link("Costs and Finance →", href="/costs-and-finance", className="template-link"),
         dcc.Link("Review inputs →", href="/simulation-results", className="template-link"),
     ], className="run-row"),
-])
+], id="tariff-panel", className="input-panel")
+
+dash.register_page(__name__, name=NAME, path="/electricity-tariffs", order=5, group=INPUTS,
+                   title=f"{NAME} · {APP_NAME}", icon="bolt", available=True,
+                   summary="Price imports, exports and standing charges",
+                   input_panel=inputs)

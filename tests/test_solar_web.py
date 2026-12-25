@@ -37,7 +37,7 @@ def callback(key, values, changed=0):
 def upload(text, changed=0):
     payload = "data:text/csv;base64," + base64.b64encode(text.encode()).decode()
     return callback("..solar-weather.data...solar-status.children..",
-                    [1, "CSV", 54, -6, 2024, payload, "weather.csv", None], changed)
+                    [1, "CSV", 54, -6, 2024, payload, "weather.csv", None, None], changed)
 
 
 def test_display_and_export_agree():

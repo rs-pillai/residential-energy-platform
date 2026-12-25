@@ -1,0 +1,214 @@
+"""Connect the catalogue search to the active project, results and explicit apply action."""
+
+from decimal import Decimal
+
+import dash_ag_grid as dag
+import plotly.graph_objects as go
+from dash import Input, Output, State, ctx, dcc, html, no_update, set_props
+from pydantic import ValidationError
+
+from callbacks.charts import chart
+from callbacks.economics import message
+from callbacks.solar import FIELDS
+from engine.optimisation import Solution
+from services.optimisation import offers, run_search
+from services.pdf_reports import optimisation_pdf
+from services.reports import optimisation_csv, rows
+
+CONTROLS = ("opt-arrays", "opt-stores", "opt-budget", "opt-target")
+MODELS = ("balance-battery", "active-tariff", "active-costs")
+
+
+def preview(arrays, stores, battery):
+    try:
+        panels = len(offers(arrays)) or 1
+        packs = len(offers(stores, True))
+    except ValueError as exc:
+        return str(exc)
+    if packs and not battery:
+        return "Enable Battery Storage to include these quotes."
+    packs = packs or int(bool(battery))
+    count = panels * (1 + packs)
+    if count > 64:
+        return f"{count} equipment combinations exceed the limit of 64. Reduce your lists."
+    return (f"Planned search · {panels} PV-only + {panels * packs} PV with battery + 1 grid-only "
+            f"= {count+1} options. Only the listed or current sizes are tested.")
+
+
+def render(solution):
+    data = list(rows(solution))
+    pick = data[solution.winner]
+    currency = solution.currency
+    def amount(v):
+        return f"{currency} {v:,.2f}"
+
+    others = [r["npv"] for r in data if r["status"] == "Eligible"]
+    comparison = (f"NPV advantage over the next feasible option · {amount(max(0., pick['npv'] - max(others)))}"
+                  if others else "Only one option met both criteria.")
+    detail = (f"Inverter {pick['inverter_kw']:g} kW · Battery charge {pick['charge_kw']:g} kW · "
+              f"Discharge {pick['discharge_kw']:g} kW" if pick["pv_kwp"]
+              else "Grid supply has no equipment to apply. Your active system is unchanged.")
+    name = (f"{pick['pv_kwp']:g} kWp PV · {pick['battery_kwh']:g} kWh storage"
+            if pick["pv_kwp"] else "Grid only · no purchase")
+    fig = go.Figure()
+    for title, color, symbol in (("Excluded", "#8d99ae", "x"), ("Eligible", "#2565d4", "circle"),
+                                 ("Selected", "#06785f", "diamond")):
+        subset = [r for r in data if (r["status"] if r["status"] in ("Eligible", "Selected")
+                                      else "Excluded") == title]
+        if subset:
+            fig.add_scatter(x=[r["investment"] for r in subset], y=[r["npv"] for r in subset],
+                            name=title, mode="markers", marker=dict(size=14, color=color, symbol=symbol),
+                            text=[f"{r['pv_kwp']:g} kWp · {r['battery_kwh']:g} kWh · {r['status']}" for r in subset],
+                            hovertemplate="%{text}<br>Capex %{x:,.2f}<br>NPV %{y:,.2f}<extra></extra>")
+    fig.update_xaxes(title=f"Net investment ({currency})")
+    headings = {"pv_kwp": "PV (kWp)", "battery_kwh": "Battery (kWh)", "sufficiency_pct": "Self-sufficiency (%)",
+                "npv": "NPV", "bill": "Year 1 bill", "savings": "Year 1 savings"}
+    grid = dag.AgGrid(rowData=sorted(data, key=lambda r: (r["status"] != "Selected", -r["npv"])),
+                      columnDefs=[{"field": "status", "width": 144, "pinned": "left"}] + [
+                          dict(field=k, headerName=headings.get(k, k.replace("_", " ").replace("kwh", "kWh")
+                                                              .replace("kw", "kW").capitalize()),
+                               width=184, type="rightAligned",
+                               valueFormatter={"function": "d3.format(',.6~g')(params.value)"})
+                          for k in data[0] if k != "status"],
+                      defaultColDef={"sortable": True, "resizable": True},
+                      style={"width": "100%", "height": min(420, 85+43*len(data))})
+    return [
+        message(f"{name} · Verified optimum across {len(data)} options · "
+                f"{solution.years} years in {solution.price_year} prices"),
+        html.P(f"{len(solution.search.arrays)} PV offers × "
+               f"({len(solution.search.batteries)} battery offers + PV alone) + grid only. "
+               f"{solution.feasible_count} feasible, {len(data)-solution.feasible_count} excluded. "
+               + (f"Each equipment option used {solution.context.intervals:,} aligned intervals "
+                  f"and {solution.context.demand_kwh:,.2f} kWh of demand in year one."
+                  if solution.context else ""), className="opt-detail"),
+        html.P(detail + " · " + comparison, className="opt-detail"),
+        html.P("The target forces a negative NPV. Compare with grid-only supply before investing.",
+               className="finance-warning") if pick["npv"] < 0 else None,
+        html.Div([html.Div([html.Span(label), html.Strong(value)]) for label, value in (
+            ("Net present value", amount(pick["npv"])), ("Investment", amount(pick["investment"])),
+            ("Year 1 savings", amount(pick["savings"])), ("Self-sufficiency", f"{pick['sufficiency_pct']:.2f}%"),
+        )], className="demand-metrics"),
+        chart("Investment and return", "Each point represents a quoted combination or grid-only supply.",
+              fig, f"NPV ({currency})", "timeline"),
+        html.Section([html.H2("All options"), html.P(f"Year 1 energy and bills · Prices in {currency}. "
+                     "Scroll across for quote details. Zero PV means grid-only supply."), grid],
+                     className="demand-chart"),
+    ]
+
+
+def register_callbacks(app):
+    app.callback(Output("opt-preview", "children"), Input("opt-arrays", "value"),
+                 Input("opt-stores", "value"), Input("balance-battery", "data"))(preview)
+
+    @app.callback(Output("opt-inputs", "children"),
+                  Input("balance-demand", "modified_timestamp"), Input("solar-weather", "modified_timestamp"),
+                  *[Input(k, "data") for k in MODELS], State("balance-demand", "data"), State("solar-weather", "data"))
+    def inputs(_, __, battery, plan, costs, demand, weather):
+        return [dcc.Link([html.Span(label), html.Strong(value)], href=path)
+                for label, value, path in (
+                    ("Demand", "Loaded" if demand else "Upload CSV", "/household-demand"),
+                    ("Weather", "Loaded" if weather else "Load weather", "/solar-resource"),
+                    ("Battery", "Enabled" if battery else "PV only", "/battery-storage"),
+                    ("Tariff", (plan or {}).get("currency", "Enable bills"), "/electricity-tariffs"),
+                    ("Finance", "Enabled" if costs else "Enable costs", "/costs-and-finance"))]
+
+    app.clientside_callback(
+        """function(...args) {
+            const previous = args.pop(), signature = JSON.stringify(args);
+            if (previous.signature === signature) return window.dash_clientside.no_update;
+            return {signature, version: previous.version + 1};
+        }""",
+        Output("opt-revision", "data"), *[Input(k, "value") for k in CONTROLS],
+        Input("balance-demand", "modified_timestamp"), Input("solar-weather", "modified_timestamp"),
+        *[Input(k, "data") for k in MODELS], *[Input("solar-"+k, "value") for k in FIELDS],
+        State("opt-revision", "data"),
+    )
+    app.clientside_callback(
+        """function(answer, rev) {
+            if (!answer) return null;
+            if (answer.version === rev.version) return answer.data;
+            if (window.dash_clientside.callback_context.triggered_id === 'opt-answer') {
+                return {error: 'Inputs changed during the search. Review the loaded profiles and run again.'};
+            }
+            return null;
+        }""",
+        Output("opt-data", "data"), Input("opt-answer", "data"), Input("opt-revision", "data"),
+    )
+
+    @app.callback(Output("opt-answer", "data"), Input("opt-run", "n_clicks"),
+                  State("opt-revision", "data"), *[State(k, "value") for k in CONTROLS],
+                  State("balance-demand", "data"), State("solar-weather", "data"),
+                  *[State(k, "data") for k in MODELS], *[State("solar-"+k, "value") for k in FIELDS],
+                  prevent_initial_call=True, running=[(Output("opt-run", "disabled"), True, False)])
+    def run(_, revision, arrays, stores, budget, target, demand, weather, battery, plan, costs, *pv):
+        try:
+            solution = run_search(arrays, stores, budget, target, demand, weather, dict(zip(FIELDS, pv)),
+                                  battery, plan, costs)
+            data = solution.model_dump_json()
+        except (ValueError, ArithmeticError, RuntimeError) as exc:
+            data = {"error": str(exc)}
+        return {"version": revision["version"], "data": data}
+
+    @app.callback(Output("opt-result", "children"), Output("opt-actions", "hidden"),
+                  Output("opt-apply", "disabled"), Input("opt-data", "data"))
+    def show(data):
+        if not data:
+            return [], True, True
+        if isinstance(data, dict):
+            return message(data.get("error"), True), True, True
+        try:
+            solution = Solution.model_validate_json(data)
+            return render(solution), False, solution.designs[solution.winner].array is None
+        except ValidationError:
+            return message("Run optimisation again.", True), True, True
+
+    @app.callback(Output("opt-download", "data"), Input("opt-export", "n_clicks"),
+                  State("opt-data", "data"), prevent_initial_call=True)
+    def export(_, data):
+        try:
+            result = Solution.model_validate_json(data)
+        except ValidationError:
+            return no_update
+        return dcc.send_string(optimisation_csv(result), "sizing.csv", type="text/csv")
+
+    @app.callback(Output("opt-report", "data"), Output("opt-feedback", "children"),
+                  Input("opt-pdf", "n_clicks"), State("opt-data", "data"), prevent_initial_call=True)
+    def report(clicks, data):
+        if not clicks:
+            return no_update, no_update
+        try:
+            solution = Solution.model_validate_json(data)
+            return dcc.send_bytes(optimisation_pdf(solution), "optimisation.pdf", type="application/pdf"), None
+        except ValueError:
+            return no_update, message("Run optimisation again before exporting.", True)
+
+    @app.callback(Output("opt-applied", "children"), Input("opt-apply", "n_clicks"),
+                  Input("opt-run", "n_clicks"), State("opt-data", "data"),
+                  State("battery-min_pct", "value"), prevent_initial_call=True)
+    def apply(_, run_clicks, data, reserve):
+        if ctx.triggered_id == "opt-run":
+            return None
+        try:
+            result = Solution.model_validate_json(data)
+        except ValidationError:
+            return no_update
+        selected = result.designs[result.winner]
+        a, b = selected.array, selected.storage
+        if a is None:
+            return no_update
+        values = {"solar-capacity_kwp": a.kwp, "solar-inverter_kw": a.inverter_kw, "costs-pv_cost": a.price,
+                  "battery-enabled": ["on"] if b else [], "costs-battery_cost": b.price if b else 0.}
+        if b:
+            values.update({"battery-capacity_kwh": b.kwh, "battery-charge_kw": b.charge_kw,
+                           "battery-discharge_kw": b.discharge_kw, "battery-initial_pct": reserve})
+        # Freeze inherited limits before changing the current inverter or battery.
+        # A repeat search should evaluate the very same catalogue.
+        def lines(items):
+            return "\n".join(", ".join(format(Decimal(str(v)), "f")
+                                        for v in item.model_dump().values()) for item in items)
+
+        values["opt-arrays"] = lines(result.search.arrays)
+        values["opt-stores"] = lines(result.search.batteries)
+        for key, value in values.items():
+            set_props(key, {"value": value})
+        return message("Selection applied to this tab. Review the updated inputs or save a scenario.")

@@ -31,7 +31,7 @@ def panel(title, fields, description):
 
 
 def heading(title, description, key, toggle):
-    return html.Div([
+    return (
         html.Div([
             html.Div([html.H1(title), html.P(description)]),
             dcc.Link("Run analysis", href="/simulation-results?run=1", className="run-primary"),
@@ -42,4 +42,4 @@ def heading(title, description, key, toggle):
             html.P("Press Enter or leave a field to apply changes in this tab."),
         ], className="balance-switch"),
         html.Div(id=key+"-status", role="status"),
-    ])
+    )

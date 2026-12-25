@@ -5,6 +5,7 @@ import plotly.graph_objects as go
 from dash import Input, Output, State, ctx, dcc, html, no_update, set_props
 
 from callbacks.charts import chart
+from engine.solar import Weather
 from services.balance import solar_input
 from services.solar import SolarError, calculate, load_weather, validated_generation
 
@@ -94,16 +95,22 @@ def register_callbacks(app):
         Input("solar-load", "n_clicks"), Input("solar-source", "value"),
         Input("solar-lat", "value"), Input("solar-lon", "value"), Input("solar-year", "value"),
         Input("solar-file", "contents"), Input("solar-file", "filename"), Input("solar-clear", "n_clicks"),
+        Input("solar-restore", "data"),
         prevent_initial_call=True, running=[(Output("solar-load", "disabled"), True, False)],
     )
-    def load(_, source, lat, lon, year, contents, filename, clear):
+    def load(_, source, lat, lon, year, contents, filename, clear, snapshot):
         if ctx.triggered_id == "solar-clear":
             set_props("solar-file", {"contents": None, "filename": None})
-        if ctx.triggered_id != "solar-load":
-            return None, None
         try:
-            weather = load_weather(source, lat, lon, year, contents, filename)
-        except SolarError as exc:
+            if "solar-restore.data" in ctx.triggered_prop_ids and isinstance(snapshot, dict):
+                weather = Weather.model_validate_json(snapshot.get("weather"))
+                if (source, lat, lon) != (weather.source, weather.site.latitude, weather.site.longitude):
+                    raise SolarError("Check the restored weather location.")
+            elif ctx.triggered_id == "solar-load":
+                weather = load_weather(source, lat, lon, year, contents, filename)
+            else:
+                return None, None
+        except ValueError as exc:
             return None, alert(exc)
         site = weather.site
         status = (f"{weather.provenance} · site {site.latitude:g}°, {site.longitude:g}° · "

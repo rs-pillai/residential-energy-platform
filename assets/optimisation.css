@@ -1,0 +1,45 @@
+main:has(#opt-heading) #opt-panel,
+main:has(#library-heading) #library-panel,
+main:has(#battery-heading) #battery-panel,
+main:has(#tariff-heading) #tariff-panel,
+main:has(#costs-heading) #costs-panel { display: block; }
+.card.target { border-color: #aac9fb; }
+#opt-actions[hidden] { display: none; }
+.opt-inputs { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 10px; margin-bottom: 18px; }
+.opt-inputs a { display: grid; gap: 5px; background: white; border: 1px solid var(--line); padding: 14px; border-radius: 12px; }
+.opt-inputs span { font-size: 13px; color: var(--muted); }
+.opt-inputs strong { font-size: 15px; color: var(--blue); }
+.opt-inputs a:hover { border-color: var(--blue); }
+.opt-limits, #opt-applied:not(:empty), #library-feedback:not(:empty), .library-privacy { margin-top: 18px; }
+.opt-limits .run-row, #library-panel .run-row { margin-top: 0; }
+#library-feedback, .library-privacy { font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
+#library-feedback:not(:empty) { background: #edf3ff; padding: 14px 18px; border-radius: 12px; }
+#opt-panel textarea, #library-panel textarea, #library-name {
+  width: 100%; padding: 10px 12px; font: inherit; line-height: 1.5;
+  border: 1px solid #cbd6e5; border-radius: 8px; resize: vertical; color: var(--ink);
+}
+#opt-panel textarea { font-family: ui-monospace, monospace; font-size: 16px; }
+#opt-result .demand-metrics strong { font-size: clamp(16px,1.45vw,24px); overflow-wrap: anywhere; }
+#library-panel .solar-panel > button { margin-top: auto; }
+#library-panel .template-link { flex: 0 1 auto; }
+@media (max-width: 850px) {
+  .opt-inputs { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .opt-inputs a { padding: 10px; }
+}
+@media (max-width: 500px) {
+  .opt-inputs { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .opt-inputs a:last-child { grid-column: 1 / -1; }
+  #opt-panel .solar-fields { grid-template-columns: 1fr; }
+  #opt-panel .run-row > * { flex: 1 1 100%; justify-content: center; }
+}
+
+.opt-detail { font-size: 14px; line-height: 1.6; margin-block: 12px; }
+#opt-preview { font-size: 14px; line-height: 1.5; font-weight: 550; color: var(--blue); }
+#opt-actions { margin-bottom: 16px; }
+.report-bar, .report-buttons { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.report-bar { justify-content: space-between; background: white; border: 1px solid var(--line);
+              border-radius: 14px; padding: 20px; margin-top: 18px; }
+.report-bar p { font-size: 14px; margin-top: 6px; }
+@media (max-width: 600px) {
+  .report-buttons, .report-buttons button { width: 100%; justify-content: center; }
+}

@@ -75,21 +75,24 @@ def test_route_content(client, path, name):
     heading = "Solar PV & Battery Storage" if path == "/" else name
     assert [h["children"] for h in components(page, "H1")] == [heading]
     labels = [span["children"] for span in components(page, "Span")]
+    assert "Not implemented" not in labels
     if path == "/":
-        assert labels.count("Available") == 7
-        assert labels.count("Not implemented") == 1
-    elif path in ("/battery-storage", "/simulation-results", "/electricity-tariffs", "/costs-and-finance"):
-        assert "Not implemented" not in labels
+        assert labels.count("Available") == 8
+    elif path == "/simulation-results":
         assert list(components(page, "Checklist"))
-    elif path == "/sensitivity-analysis":
-        assert page["props"]["id"] == "sensitivity-heading"
-    elif path in ("/household-demand", "/solar-resource"):
-        assert "Not implemented" not in labels
-        key = "demand" if path == "/household-demand" else "solar"
-        assert page["props"]["id"] == key + "-heading"
-        assert not list(components(page, "Upload"))
     else:
-        assert labels.count("Not implemented") == 1
+        prefix = {"/battery-storage": "battery", "/household-demand": "demand",
+                  "/solar-resource": "solar", "/costs-and-finance": "costs",
+                  "/electricity-tariffs": "tariff", "/optimisation": "opt",
+                  "/saved-scenarios": "library", "/sensitivity-analysis": "sensitivity"}[path]
+        assert page["props"]["id"] == prefix + "-heading"
+        assert not list(components(page, "Upload"))
+        shell = client.get("/_dash-layout").get_json()
+        panel, = [
+            c for c in next(components(shell, "Main"))["children"][1:]
+            if c["props"]["id"] == prefix + "-panel"]
+        if prefix in ("battery", "tariff", "costs"):
+            assert list(components(panel, "Checklist"))
     assert not list(components(page, "Graph"))
 
 
@@ -100,12 +103,12 @@ def test_overview_links_to_each_module(client):
 
 
 def test_scenarios_start_empty(client):
-    page, _ = render_page(client, "/saved-scenarios")
-    grid, = components(page, "AgGrid")
+    grid, = components(client.get("/_dash-layout").get_json(), "AgGrid")
+    assert grid["id"] == "library-grid"
     assert grid["rowData"] == []
 
 
-@pytest.mark.parametrize("asset", ["style.css", "demand.css", "solar.css", "balance.css", "economics.css", "sensitivity.css", "icons.css", "house.svg", "solar.svg"])
+@pytest.mark.parametrize("asset", ["style.css", "demand.css", "solar.css", "balance.css", "economics.css", "sensitivity.css", "optimisation.css", "scenarios.js", "icons.css", "house.svg", "solar.svg"])
 def test_local_assets(client, asset):
     with client.get(f"/assets/{asset}") as response:
         assert response.status_code == 200
@@ -120,24 +123,27 @@ def test_guide_covers_every_route(client):
     assert all(list(components(topic["children"], "P")) for topic in topics)
 
 
-def test_analysis_is_explicit_and_optimiser_is_deferred(client):
+def test_analysis_and_optimisation_are_explicit(client):
     page, _ = render_page(client, "/simulation-results")
     button, = [item for item in components(page, "Button") if item.get("id") == "run-analysis"]
     assert button["children"] == "Run analysis" and button["n_clicks"] == 0
-    page, _ = render_page(client, "/optimisation")
-    solver, = components(page, "Button")
-    assert solver["disabled"] and solver["children"] == "Run optimisation"
+    shell = client.get("/_dash-layout").get_json()
+    solver, = [item for item in components(shell, "Button") if item.get("id") == "opt-run"]
+    assert not solver.get("disabled") and solver["children"] == "Run optimisation"
+    assert app.callback_map["opt-answer.data"]["inputs"] == [{"id": "opt-run", "property": "n_clicks"}]
 
 
 def test_source_controls_are_mounted_once_outside_route_content(client):
     shell = client.get("/_dash-layout").get_json()
     main, = components(shell, "Main")
-    router, demand, solar, sensitivity = main["children"]
-    assert sensitivity["props"]["id"] == "sensitivity-panel"
+    router, *mounted = main["children"]
+    panels = {c["props"]["id"]: c for c in mounted}
+    assert len(mounted) == len(panels) == 8
+    demand, solar = panels["demand-panel"], panels["solar-panel"]
     assert not list(components(router, "Upload"))
     for key, panel in (("demand", demand), ("solar", solar)):
         assert panel["props"]["id"] == key + "-panel"
         assert [u["id"] for u in components(panel, "Upload")] == [key + "-file"]
         assert key + "-clear" in [b.get("id") for b in components(panel, "Button")]
-    assert len(list(components(shell, "Upload"))) == 2
+    assert sorted(u["id"] for u in components(shell, "Upload")) == ["demand-file", "library-import", "solar-file"]
     assert {s["id"] for s in components(main["children"], "Store")} >= {"solar-weather", "demand-hourly"}

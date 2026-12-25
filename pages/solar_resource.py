@@ -95,7 +95,7 @@ def build_panel():
                    "losses. Interval energy equals AC power multiplied by elapsed hours. "
                    "No local shading, storage or household consumption is modelled."),
         ], className="solar-method"),
-        dcc.Loading([dcc.Store(id="solar-weather"), html.Div(id="solar-status", role="status")],
+        dcc.Loading([dcc.Store(id="solar-weather"), dcc.Store(id="solar-restore"), html.Div(id="solar-status", role="status")],
                     type="dot", color="#185bce"),
         dcc.Loading(html.Div(id="solar-output", **{"aria-live": "polite"}), type="dot", color="#185bce"),
         dcc.Download(id="solar-download"),

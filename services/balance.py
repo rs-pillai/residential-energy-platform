@@ -16,7 +16,7 @@ def demand_input(profile: DemandProfile) -> str:
 
 def solar_input(weather: Weather, generation: Generation) -> str:
     return EnergySeries(
-        source=weather.source,
+        source=weather.source, site=weather.site, system=generation.system,
         description=f"{weather.provenance} · {generation.capacity_kwp:g} kWp",
         start=weather.starts[0], minutes=weather.minutes,
         kwh=tuple(generation.intervals.ac_kwh),

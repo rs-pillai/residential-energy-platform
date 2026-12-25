@@ -2,9 +2,9 @@
 
 A Python and Plotly Dash workspace for residential techno-economic modelling.
 
-**Phase 6 adds one-at-a-time sensitivity analysis** for demand, generation,
-storage, electricity prices and investment assumptions. Optimisation and
-saved scenarios remain unimplemented.
+**Phase 7 adds PV and storage sizing with Pyomo and HiGHS, plus a local scenario
+library.** The optimiser compares actual equipment offers under the existing
+self-consumption controller. Scenarios can be exported and restored offline.
 
 ## Launch on macOS
 
@@ -40,7 +40,7 @@ python -m pip check
 
 The executable should end in `envs/residential_solar_platform/bin/python`.
 Using `python -m pip` installs into the same interpreter that runs the app.
-The requirements file pins the ten direct dependencies tested on an Apple
+The requirements file pins the fourteen direct dependencies tested on an Apple
 silicon Mac. It does not lock every transitive package.
 
 ## Import household demand
@@ -257,8 +257,8 @@ Dash Pages changes the heading and CSS shows the corresponding panel. Uploads,
 month filters, weather, PV settings and charts survive navigation without
 another weather request. **Clear file** and **Clear weather** act independently. Replacing an input
 with invalid data also clears it. A full refresh or closing the tab clears
-the simulation. Other tabs and devices are independent. No server-side user
-cache or scenario file is created.
+the active simulation. Saved scenarios are shared across tabs at the same
+browser origin. No server-side user cache or scenario file is created.
 
 ### Time alignment
 
@@ -315,8 +315,8 @@ assuming sufficient power and capacity. The two conversions lose 1.6 kWh.
 
 **Platform guide** opens at the current page. Expand any of the ten topics for
 required inputs, time conventions and limitations. **Run analysis** evaluates
-one configuration. **Run optimisation** is a disabled control on the Optimisation
-page. No solver or sizing recommendation is included.
+one configuration. **Run optimisation** compares equipment combinations
+using the same physical and financial calculations.
 
 ### Workflow
 
@@ -444,6 +444,139 @@ multiple assumptions jointly or recommend a system size. Runs leave the
 original inputs unchanged. Changing study inputs invalidates old results,
 including a run still in progress. Download before refreshing or closing the tab.
 
+## Phase 7 · PV and battery sizing
+
+Open [Optimisation](http://127.0.0.1:8050/optimisation). Supply positive total
+demand spanning one full local year starting at midnight. Load historical
+weather covering all of it. Enable tariffs and investment analysis and enter
+a valid current configuration. Enable storage to include batteries.
+
+### Enter equipment offers
+
+Each row is one offer. Prices are total equipment costs in major currency
+units in the selected price year. Use decimal points and no thousands separators.
+The following rows illustrate the syntax only. Replace them with compatible quotes.
+
+| List | Example row | Interpretation |
+| --- | --- | --- |
+| PV and inverter | `4, 5000, 3.6` | 4 kWp with 3.6 kW inverter for 5,000 |
+| Battery | `5, 2500, 2, 3` | 5 kWh with 2 kW charge and 3 kW discharge for 2,500 |
+
+Omit the power fields to inherit current limits. A blank list uses the
+corresponding current configuration. Enter a zero price explicitly for
+equipment with no purchase cost. A nonempty list replaces the corresponding
+current offer. Include the current offer as a row if you want it in the search.
+Keep installation separate. Check roof area, inverter compatibility and the
+eligibility of every offer for the same grant. Common maintenance, replacement
+quotes, installation and grant stay fixed for installed systems. Storage costs
+apply only with storage. A grant exceeding any PV-only quote plus installation
+invalidates the search. Enter compatible offers or revise the grant.
+
+### Model and verification
+
+For P arrays and B batteries the search runs P × (B + 1) equipment combinations
+(up to 64), plus a grid-only option with zero investment and zero NPV. All
+combinations use the full interval chronology. The limit keeps a local
+synchronous run bounded. Large catalogues and long horizons can take minutes.
+
+1. Recompute PV generation per array and inverter. Align demand and weather
+   and calculate the common tariff schedule. Each design uses its own surplus,
+   clipping, charge and discharge limits, reserve and conversion losses.
+2. Run the Phase 4 controller and Phase 5 projection. Batteries start at minimum
+   charge, with no usable opening inventory. Inventory carries between years.
+   Year-one self-sufficiency uses delivered energy. There is no grid charging,
+   tariff arbitrage, battery fade, continuous interpolation or perfect foresight.
+3. For each design i, compute NPV Vᵢ, net investment Cᵢ and first-year
+   self-sufficiency Sᵢ. A binary decision xᵢ selects the complete design.
+   [Pyomo's HiGHS interface](https://pyomo.readthedocs.io/en/stable/api/pyomo.contrib.appsi.solvers.highs.Highs.html)
+   passes this mixed-integer linear model to [HiGHS](https://highs.dev/).
+
+```text
+maximise  Σ Vᵢ xᵢ
+subject to Σ xᵢ = 1                       xᵢ ∈ {0,1}
+           Σ Cᵢ xᵢ ≤ budget              if supplied
+           Σ Sᵢ xᵢ ≥ minimum share (%)   default 0
+```
+
+The solver uses one thread, seed zero and zero absolute and relative MIP gap
+targets. A recommendation requires optimal termination and agreement with a
+separate direct comparison across every feasible design. NPV ties within
+1e-7 currency units favour lower investment, then input order. The check
+validates the selection given the modelled outcomes. Uncertainty in weather,
+demand and prices remains. The optimum applies only to the supplied catalogue,
+assumptions and dispatch policy.
+
+The result includes the NPV margin over the next feasible option, the full
+comparison and a CSV. Grid-only supply can win. A binding self-sufficiency
+target can require negative NPV. **Apply selected system** updates equipment
+and purchase prices in the active forms, starts storage at reserve, and makes
+inherited power limits explicit in your lists. Re-enable storage before
+repeating a search with battery quotes after applying PV alone.
+Export comparisons before editing. Applying a system invalidates the old run.
+
+An independent benchmark has 4,380 two-hour blocks per year. Both hours use
+1 kWh and the first produces 1 kWh per kWp. With lossless storage, a one-year
+horizon, 0.30 import price, no export credit and no discount, a 2 kWp array
+and 1 kWh battery meet all load. A combined price of 1,900 gives
+NPV = 8,760 × 0.30 − 1,900 = 728. With a budget of 1,500 the test catalogue
+instead selects 1 kWp alone for 1,000 and NPV 314.
+
+### Checking search coverage and exporting reports
+
+The live preview counts equipment combinations before solving. With three
+array offers and two storage offers, the optimiser evaluates six pairs,
+three PV-only systems and one grid-only alternative. Blank lists yield only
+two options without storage or three with storage. The controller steps
+through the supplied chronology. HiGHS selects among the resulting NPVs.
+The result reports aligned interval count, total demand, feasible options and
+exclusions. No unlisted capacity or alternative operating schedule is searched.
+
+- **Simulation Results** offers Download simulation CSV and Download simulation
+  PDF after a successful analysis. The CSV has one header. Filter `record_type`
+  to `assumption` or `summary` for key/value pairs, `interval` for timestamped
+  energy and optional billing columns, or `cash_flow` for annual results.
+  Interval timestamps denote UTC starts. The individual balance, bills and
+  cash flow downloads remain available. The PDF includes calendar-month
+  energy or consecutive blocks for shorter or longer records, period totals,
+  settings and available cash flows. Investment results require a full local year.
+- **Optimisation** offers Download comparison CSV and Download optimisation
+  PDF. The CSV has one row per design, including the grid reference and any
+  excluded options. Common inputs describe the search. A battery setting
+  only applies to rows with storage, and installation and grant apply only to
+  installed systems. Quote prices and power limits are specific to each row.
+  The PDF includes search scope, selected hardware, NPV, constraint outcomes,
+  a comparison plot and all candidate rows. Download before applying a design.
+- PDF and CSV generation runs in memory. The simulation export replays the
+  captured inputs of the displayed run. The sizing export uses the validated
+  completed solution. Financial figures are in the tariff currency. Input
+  rates use hundredths of a currency unit, and calculated charges are in
+  major units. Keep exports private because they include location and energy use.
+
+### Saved Scenarios
+
+[Saved Scenarios](http://127.0.0.1:8050/saved-scenarios) stores explicit,
+uniquely named snapshots in [IndexedDB](https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API).
+This browser database accepts large profiles without exposing a shared
+server-side library to other people on the network. Browser profile, protocol,
+hostname and port determine which library is visible. Use the same address
+each time. A phone has a separate library.
+
+- Save an active system with demand and matching historical weather. Version 1
+  includes the original CSV inputs or archived ERA5 series, site, seasons,
+  PV, enabled models, quote lists, constraints, creation time, Git description
+  and numerical package versions. A separate index holds the calculated summary.
+  Sensitivity runs and detailed result tables are transient. Export them separately.
+- Loading replaces active inputs. Recreate the charts and repeat analysis
+  with the installed model. Import validates and recalculates a JSON backup
+  before saving it under its original name. Existing names cannot be overwritten.
+  Save variants under new names. Compare equivalent periods and financial bases.
+- Save on trusted devices only. Browser storage and portable JSON are unencrypted
+  and contain household readings, location and prices. Browser storage may be
+  cleared or unavailable. Keep a private JSON backup (up to 32 MiB) and use
+  **Import scenario JSON** to move a project. Delete requires confirmation.
+  The Dash server processes these data in memory. No new weather request is
+  required on restore.
+
 ## How a page opens
 
 1. Running `app.py` creates a Dash application. Its underlying Flask server
@@ -452,7 +585,7 @@ including a run still in progress. Download before refreshing or closing the tab
 2. A **layout** is a tree of Python component objects. For example, `html.H1`
    becomes a heading. Dash sends the tree as JSON and the browser renders it.
    The sidebar sits outside `dash.page_container`, so it stays on screen as
-   the content changes. Demand, solar and sensitivity also register an
+   the content changes. All input, study and library pages register an
    `input_panel` mounted once beside the page container. The route heading
    selects the visible panel through CSS. This preserves uploads, form values
    and charts while navigating, without saving files to disk.
@@ -490,6 +623,19 @@ including a run still in progress. Download before refreshing or closing the tab
 | `callbacks/sensitivity.py` | Suggests ranges, runs studies, discards stale results and builds the plot, table and CSV. |
 | `assets/sensitivity.css` | Lays out study controls and comparison metrics on large and small screens. |
 | `tests/test_sensitivity.py` | Checks reference parity, clipping, battery sizing, pricing, NPV and invalid cases. |
+| `engine/context.py` | Captures dates, resolution, coverage and equipment and financial assumptions. |
+| `services/reports.py` | Replays the simulation snapshot and builds both CSV exports. |
+| `services/pdf_reports.py` | Draws A4 tables and vector charts using ReportLab. |
+| `tests/test_reports.py` | Checks CSV totals, PDF pagination, short runs and disabled economics using pypdf. |
+| `engine/optimisation.py` | Evaluates discrete designs, builds the Pyomo problem, solves and checks the optimum. |
+| `services/optimisation.py` | Parses price lists and validates sizing prerequisites. |
+| `callbacks/optimisation.py` | Handles explicit sizing, stale results, chart, CSV and applying a design. |
+| `services/scenarios.py` | Validates schema v1, archives source data and replays imported configurations. |
+| `callbacks/scenarios.py` | Captures and restores mounted form inputs through Dash callbacks. |
+| `assets/scenarios.js` | Handles local IndexedDB transactions, listing and backup download. |
+| `assets/optimisation.css` | Styles the sizing and library panels and selects the active form. |
+| `tests/test_optimisation.py` | Benchmarks yearly designs, constraints, infeasibility and solver termination. |
+| `tests/test_scenarios.py` | Tests portable backups, offline replay, bill parity and malformed imports. |
 | `callbacks/__init__.py` | Identifies the Python package for UI event handlers. |
 | `callbacks/navigation.py` | Updates the breadcrumb, toggles the narrow-screen drawer and opens the guide. |
 | `callbacks/demand.py` | Handles uploads, clear actions, validation feedback, summary metrics and Plotly charts. |
@@ -544,8 +690,8 @@ in each page file because Dash uses it during discovery.
 | `costs_and_finance.py` | `/costs-and-finance` | Edits expenditure, replacements and real financial assumptions. |
 | `simulation_results.py` | `/simulation-results` | Runs energy, bill and investment analysis. |
 | `sensitivity_analysis.py` | `/sensitivity-analysis` | Runs a parameter sweep and compares cases with the current system. |
-| `optimisation.py` | `/optimisation` | Shows the planned optimiser and its disabled run control. |
-| `saved_scenarios.py` | `/saved-scenarios` | Displays an empty Dash AG Grid with proposed columns. |
+| `optimisation.py` | `/optimisation` | Selects a quoted PV and battery design subject to budget and coverage. |
+| `saved_scenarios.py` | `/saved-scenarios` | Saves, restores, compares and transfers named projects. |
 
 Dash Bootstrap Components handles active navigation links. CSS is local, so the
 layout needs no external theme or icon service. NumPy handles array arithmetic,
@@ -570,6 +716,6 @@ Dash version. Review it when upgrading Dash.
 
 For browser verification, start the app, click every sidebar link and confirm
 that the highlighted entry, URL and heading agree. Open and close the guide.
-Check that Saved Scenarios has column headings and no rows. Narrow the window
+Check the empty library in a fresh browser, save a test scenario, reload it and verify the results. Narrow the window
 to verify the menu button, then select a module and confirm the drawer closes.
 These visual checks are separate from Pytest.
