@@ -18,7 +18,7 @@ def private_host():
     return name
 
 
-def verify_listener(host):
+def verify_listener(host, *, check_https_port=True):
     # Refuse to publish a different application or an insecure binding.
     def listeners(port):
         result = subprocess.run(["lsof", "-nP", f"-iTCP:{port}", "-sTCP:LISTEN", "-Fn"],
@@ -27,7 +27,7 @@ def verify_listener(host):
             raise SystemExit("Could not verify listening ports.")
         return [line[1:] for line in result.stdout.splitlines() if line.startswith("n")]
 
-    if listeners(443) or listeners(8050) != ["127.0.0.1:8050"]:
+    if (check_https_port and listeners(443)) or listeners(8050) != ["127.0.0.1:8050"]:
         raise SystemExit("Check 443 and the loopback listener on 8050. No changes.")
     conn = HTTPConnection("127.0.0.1", 8050, timeout=5)
     try:
@@ -43,19 +43,28 @@ def verify_listener(host):
         conn.close()
 
 
+TARGET = "http://127.0.0.1:8050"
+
+
+def mapping(host):
+    expected = {"TCP": {"443": {"HTTPS": True}},
+                "Web": {host + ":443": {"Handlers": {"/": {"Proxy": TARGET}}}}}
+    config = json.loads(cli("serve", "status", "--json"))
+    if config == {}:
+        return "empty"
+    return "ours" if config == expected else "other"
+
+
 def change(action):
     host = private_host()
-    target = "http://127.0.0.1:8050"
-    expected = {"TCP": {"443": {"HTTPS": True}},
-                "Web": {host + ":443": {"Handlers": {"/": {"Proxy": target}}}}}
-    config = json.loads(cli("serve", "status", "--json")) or {}
-    if action == "enable" and config == {}:
+    state = mapping(host)
+    if action == "enable" and state == "empty":
         # Never reset other services, replace a listener or opt in to Funnel.
         verify_listener(host)
-        if json.loads(cli("serve", "status", "--json")):
+        if mapping(host) != "empty":
             raise SystemExit("Serve configuration changed. No changes.")
-        subprocess.run(["tailscale", "serve", "--bg", "--https=443", target], check=True)
-    elif action == "disable" and config == expected:
+        subprocess.run(["tailscale", "serve", "--bg", "--https=443", TARGET], check=True)
+    elif action == "disable" and state == "ours":
         print(cli("serve", "--https=443", "off"))
     else:
         raise SystemExit("Configuration not as expected. No changes. Review tailscale serve status --json.")

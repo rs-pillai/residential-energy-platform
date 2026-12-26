@@ -21,6 +21,10 @@ at each requested milestone for review. The roadmap is planning guidance.
 - Before network changes obtain approval and inspect Serve and Funnel.
   Do not replace existing mappings. Keep policy changes separate for review.
   Disable the SolarLab mapping before releasing port 8050 for another service.
+- Keep `./solarlab start|status|stop` aligned with scripts/control.py and
+  scripts/tailnet.py. Verify process identity, remove only the exact private
+  proxy and confirm removal before stopping the listener. Mock lifecycle
+  changes in tests. Keep the README, docs/INSTALL.md and docs/METHODS.md in sync.
 - Test authentication with disposable accounts in temporary directories.
   Never use the real account database in tests. Keep existing session and
   scenario boundaries. Document any access changes in docs/SECURITY.md,

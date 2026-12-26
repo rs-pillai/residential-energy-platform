@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Run from any directory using the existing Conda environment.
+set -eu
+cd -- "$(dirname -- "$0")"
+env_name=residential_solar_platform
+if [[ "${CONDA_DEFAULT_ENV:-}" == "$env_name" && -x "$CONDA_PREFIX/bin/python" ]]; then
+    exec "$CONDA_PREFIX/bin/python" -m scripts.control "$@"
+fi
+conda_bin=${CONDA_EXE:-$(command -v conda || true)}
+if [[ ! -x "$conda_bin" && -x /opt/anaconda3/bin/conda ]]; then
+    conda_bin=/opt/anaconda3/bin/conda
+fi
+if [[ ! -x "$conda_bin" ]]; then
+    echo 'Activate residential_solar_platform in a Conda terminal first.' >&2
+    exit 1
+fi
+exec "$conda_bin" run --no-capture-output -n "$env_name" python -m scripts.control "$@"

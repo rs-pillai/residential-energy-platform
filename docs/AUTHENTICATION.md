@@ -19,7 +19,7 @@ The script refuses non-interactive input or echoed entry. No default
 credentials, registration route or second administrator are available.
 
 The running application can see the new account immediately. If stopped,
-use `python app.py` for local-only access or follow [Tailscale setup](TAILSCALE_SETUP.md).
+use `python app.py` for local-only access or run `./solarlab start` after [Tailscale setup](TAILSCALE_SETUP.md).
 On the Mac use [the loopback address](http://127.0.0.1:8050/). Remote devices
 use the private HTTPS hostname. After authentication SolarLab opens the
 requested registered page or Overview. Select **Sign out** at the bottom of

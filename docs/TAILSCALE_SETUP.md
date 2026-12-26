@@ -66,16 +66,23 @@ reachability to the Mac's other ports for this purpose.
 
 ## Everyday commands
 
-Run in the project directory on the Mac. Activate Conda in each new Terminal.
+[Install the launcher and configure the host](INSTALL.md). Run one of the following
+commands from the repository root. The launcher selects the existing Conda
+environment. You can close Terminal once startup succeeds.
 
-```bash
-cd ~/Documents/residential-energy-platform
-conda activate residential_solar_platform
-python app.py --tailscale
-```
+| Command | Purpose |
+| --- | --- |
+| `./solarlab start` | Run SolarLab and private HTTPS in the background. |
+| `./solarlab status` | Print the current listener and private address. |
+| `./solarlab stop` | Remove only this mapping before stopping the verified server. |
 
-This reads the current Mac's exact tailnet DNS name. It still binds only
-loopback. Leave this Terminal open. A second Terminal can check status.
+The launcher also recognises a previous manual `python app.py --tailscale`
+launch in this checkout. If you start the app manually, use the same
+environment. The commands below are for diagnostics and recovery.
+
+## Manual checks
+
+
 
 ```bash
 cd ~/Documents/residential-energy-platform
@@ -106,6 +113,8 @@ private mapping. The JSON must show no enabled AllowFunnel entry.
 
 ## Stop, recover or revert
 
+Normally use `./solarlab stop`. If manual recovery is necessary, use this order.
+
 1. Disable the mapping **before** releasing port 8050. Otherwise a different
    app that subsequently takes the port could be forwarded by Serve.
    The helper refuses to change anything if the mapping differs from this
@@ -117,7 +126,7 @@ private mapping. The JSON must show no enabled AllowFunnel entry.
    tailscale funnel status
    ```
 
-2. Press Control-C in the app Terminal. If started by Codex, use
+2. Press Control-C in the app Terminal. For a detached instance, use
    `lsof -nP -iTCP:8050 -sTCP:LISTEN`, check `ps -p PID -o command=` and
    `lsof -a -p PID -d cwd` against this project. Only after confirming the
    exact SolarLab process, run `kill -INT PID` with its numeric ID.

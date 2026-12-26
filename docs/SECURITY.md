@@ -81,6 +81,23 @@ already disabled. Firewall settings were left untouched.
   global reset. If the Mac is shared with untrusted local users, keep the
   mapping off until the host is secured.
 
+## Private launcher
+
+Use `./solarlab start`, `./solarlab status` and `./solarlab stop` from the
+repository root. The wrapper uses Conda and starts the app as the current
+user without installing a system service. A per-checkout lock serialises
+commands. The controller checks the listener address, Python command and
+working directory, then rechecks ownership before signalling. It only
+disables the exact SolarLab Serve mapping. A stopped server with a stale
+mapping requires an explicit stop before restarting. If Serve cannot be
+verified, keep the port occupied until the mapping can be removed safely.
+
+The launcher was tested on macOS against the running private service.
+Stop removed the mapping and closed the listener. Start restored the
+loopback listener and tailnet-only HTTPS. A repeat start returned the same
+PID. HTTPS login returned 200 and the unauthenticated layout returned 401.
+These checks are separate from the initial authentication review below.
+
 ## Verification performed
 
 | Check | Observed result |
@@ -96,7 +113,7 @@ already disabled. Firewall settings were left untouched.
 | `python -m pip check` | No broken requirements. |
 | `python -m pip_audit --local` | One known advisory for Pillow 13.0.0, described below. |
 | Browser checks with a temporary test account | Desktop and phone-width Chrome, protected deep link, password visibility, sign-in, active menu, invalid input, synthetic scenario import, save/load, optimisation, CSV/PDF download, applied design, simulation and keyboard logout. Protected layout rejected after logout. |
-| Serve removal guard | Compared the live mapping to the expected target and verified the specific removal command with a mocked CLI. No live removal. |
+| Serve removal guard | Initial tests intercepted the removal command. The later launcher test above exercised live removal and restart. |
 
 Chrome logged a Dash warning referencing the optional simulation report
 snapshot before a simulation existed. The synthetic run and calculator
