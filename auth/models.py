@@ -14,7 +14,8 @@ from argon2 import PasswordHasher, Type
 from argon2.exceptions import VerificationError
 from flask_login import UserMixin
 
-HOME = Path.home() / "Library" / "Application Support" / "SolarLab"
+HOME = (Path(os.environ["LOCALAPPDATA"]) if os.name == "nt"
+        else Path.home() / "Library" / "Application Support") / "SolarLab"
 PASSWORD = PasswordHasher(type=Type.ID, memory_cost=65536, time_cost=3, parallelism=1)
 DUMMY = PASSWORD.hash(secrets.token_urlsafe(32))
 SCHEMA = """
@@ -41,8 +42,14 @@ class Principal(UserMixin):
 def check_private(path, directory=False):
     info = path.lstat()
     kind = stat.S_ISDIR if directory else stat.S_ISREG
-    if (not kind(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077
-            or (not directory and info.st_nlink != 1)):
+    if not kind(info.st_mode) or (not directory and info.st_nlink != 1):
+        raise PermissionError("Unsafe SolarLab database or directory permissions.")
+    if os.name == "nt":
+        from auth.windows import require_private
+        if info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+            raise PermissionError("SolarLab account storage cannot be a link or junction.")
+        require_private(path)
+    elif info.st_uid != os.getuid() or info.st_mode & 0o077:
         raise PermissionError("Unsafe SolarLab database or directory permissions.")
 
 
@@ -50,6 +57,7 @@ def check_private(path, directory=False):
 def connect(root, create=False):
     path = root / "accounts.sqlite3"
     if create:
+        # Python 3.12.4+ creates a restricted, inheritable ACL for 0700 on Windows.
         root.mkdir(mode=0o700, parents=True, exist_ok=True)
     check_private(root, True)
     if create and not path.exists():

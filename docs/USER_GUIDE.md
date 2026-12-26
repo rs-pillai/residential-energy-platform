@@ -6,7 +6,7 @@ Use the sidebar in a single tab. Load demand and matching weather first. Add one
 
 [Demand](#import-household-demand) · [Solar](#solar-resource-and-pv-generation) · [Storage](#household-energy-balance) · [Prices and costs](#tariffs-and-investment) · [Sensitivity](#sensitivity-analysis) · [Sizing](#pv-and-battery-sizing) · [Reports](#checking-search-coverage-and-exporting-reports) · [Scenarios](#saved-scenarios)
 
-See also [installation](INSTALL.md), [the equations](METHODS.md) and [the worked example](../README.md#first-study).
+See also [installation](INSTALL.md), [the equations](METHODS.md) and [the two-hour exercise with sample files](README.md#two-hour-exercise).
 
 ## Import household demand
 

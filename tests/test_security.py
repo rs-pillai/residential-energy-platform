@@ -1,4 +1,5 @@
 """Exercise the real server guard with isolated SQLite data and temporary credentials."""
+import os
 import secrets
 import stat
 
@@ -42,13 +43,23 @@ def test_hash_salt_single_account_and_permissions(site, account):
     assert encoded.startswith("$argon2id$") and models.PASSWORD.verify(encoded, account)
     assert account.encode() not in path.read_bytes()
     assert models.PASSWORD.hash(account) != encoded
-    assert stat.S_IMODE(path.stat().st_mode) == 0o600
-    assert stat.S_IMODE(root.stat().st_mode) == 0o700
     with pytest.raises(ValueError):
         models.set_password(root, "other", account, create=True)
     with pytest.raises(ValueError):
         models.set_password(root, "owner", "short", create=False)
-    path.chmod(0o644)
+    if os.name == "nt":
+        from auth.windows import require_private
+        import win32security as security
+        require_private(root)
+        require_private(path)
+        acl = security.ACL()
+        acl.AddAccessAllowedAce(security.ACL_REVISION, 1, security.ConvertStringSidToSid("S-1-1-0"))
+        security.SetNamedSecurityInfo(str(path), security.SE_FILE_OBJECT,
+                                      security.DACL_SECURITY_INFORMATION, None, None, acl, None)
+    else:
+        assert stat.S_IMODE(path.stat().st_mode) == 0o600
+        assert stat.S_IMODE(root.stat().st_mode) == 0o700
+        path.chmod(0o644)
     with pytest.raises(PermissionError), models.connect(root):
         pass
 
@@ -238,7 +249,12 @@ def test_path_and_account_file_protection(tmp_path):
     other = tmp_path/"other"
     other.mkdir(mode=0o700)
     root = tmp_path/"linked"
-    root.symlink_to(other)
+    try:
+        root.symlink_to(other, target_is_directory=True)
+    except OSError as exc:
+        if getattr(exc, "winerror", None) == 1314:
+            pytest.skip("Windows account cannot create test symlinks")
+        raise
     with pytest.raises(PermissionError):
         models.set_password(root, "admin", secrets.token_urlsafe(30), create=True)
     assert not list(other.iterdir())

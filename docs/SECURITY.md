@@ -4,7 +4,7 @@
 
 SolarLab is a personal, single-administrator application. A remote request
 must pass both the tailnet's device policy and the web application login.
-Other local processes on the Mac may contact loopback, so the application
+Other local processes on the computer may contact loopback, so the application
 also requires a login locally. See [network operations](TAILSCALE_SETUP.md)
 and [account operations](AUTHENTICATION.md).
 
@@ -14,6 +14,10 @@ There was no authentication gate. The original process was identified by
 command and project directory and stopped. Tailscale was running with one
 iOS peer and no Serve or Funnel configuration. The application firewall was
 already disabled. Firewall settings were left untouched.
+
+### Local desktop launch
+
+The [desktop launchers](INSTALL.md) use only the local address and never invoke the Serve controller. A local browser reaches Waitress directly at step 2 below. [Account folder safeguards](AUTHENTICATION.md) use ownership and mode bits on Mac and Linux, and Windows access control lists on Windows. The previous network verification record concerns the optional Mac workflow.
 
 ### Request path
 

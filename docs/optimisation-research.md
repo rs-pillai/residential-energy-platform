@@ -32,7 +32,7 @@ For a Northern Ireland study, check the household's actual terms. [Power NI's mi
 
 ## Controlled comparison
 
-Use the worked Belfast example on page 22 of the guide. Flat synthetic demand is 0.4 kWh each hour of 2024 (3,513.6 kWh). Weather comes from [Open-Meteo ERA5](https://open-meteo.com/en/docs/historical-weather-api) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), converted to interval starts. Site 54.60, −5.93, archive grid 54.5, −6.0. Set tilt 35°, azimuth 180°, losses 10%, gamma −0.4%/°C and a 5 kW, 96% inverter. Storage starts at 10% reserve with a 100% ceiling, 2.5 kW each way and 95% one-way efficiencies.
+Use the worked Belfast example on page 28 of the [handbook](../output/pdf/SolarLab_User_and_Methods_Guide.pdf). Flat synthetic demand is 0.4 kWh each hour of 2024 (3,513.6 kWh). Weather comes from [Open-Meteo ERA5](https://open-meteo.com/en/docs/historical-weather-api) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), converted to interval starts. Site 54.60, −5.93, archive grid 54.5, −6.0. Set tilt 35°, azimuth 180°, losses 10%, gamma −0.4%/°C and a 5 kW, 96% inverter. Storage starts at 10% reserve with a 100% ceiling, 2.5 kW each way and 95% one-way efficiencies.
 
 Use 30p/kWh imports, zero standing charge, 2026 GBP, 20 years, 4% real discount, no growth or decline unless specified. Set grant, installation, upkeep and replacements to zero. PV costs £100 + £930/kWp from 0.5 to 10 in 0.5 steps. Storage costs £100 + £345/kWh from 1 to 15 in single steps. Count 20 × (15 + 1) + 1 = 321 options including PV alone and grid only. No budget or minimum targets unless stated. Rates and costs are illustrative. This is a software experiment, not a household forecast.
 

@@ -2,7 +2,7 @@
   <img src="assets/solar.svg" width="54" alt="">
   <h1>SolarLab</h1>
   <p><strong>Residential solar PV and battery techno-economic modelling</strong></p>
-  <p><a href="docs/INSTALL.md">Install</a> · <a href="#first-study">First study</a> · <a href="docs/USER_GUIDE.md">User guide</a> · <a href="docs/METHODS.md">Equations</a> · <a href="docs/TAILSCALE_SETUP.md">Phone access</a> · <a href="docs/SECURITY.md">Security</a></p>
+  <p><a href="docs/INSTALL.md"><strong>Install SolarLab</strong></a> · <a href="docs/README.md">Handbook</a> · <a href="#first-study">First study</a> · <a href="docs/USER_GUIDE.md">User guide</a> · <a href="docs/METHODS.md">Equations</a> · <a href="docs/TAILSCALE_SETUP.md">Optional phone access</a> · <a href="docs/SECURITY.md">Security</a></p>
   <img src="assets/house.svg" width="480" alt="A rooftop photovoltaic system on a residential home">
   <p>Python 3.12 · Plotly Dash · pvlib · Pyomo · HiGHS</p>
 </div>
@@ -11,24 +11,27 @@
 
 The dashboard runs on your own computer. The same modelling functions work in Python notebooks. Explore a short time series for energy flows, or load a full reference year for investment returns and sizing.
 
-## Quick start
+## Start here
 
-Already installed? Run **one command at a time** from the repository root. The launcher uses the existing `residential_solar_platform` Conda environment. It starts SolarLab in the background and prints the private address to open on your phone.
+**[Follow the illustrated handbook](output/pdf/SolarLab_User_and_Methods_Guide.pdf)** or go straight to the **[beginner installation guide](docs/INSTALL.md)**. SolarLab opens in a browser on your own computer. You can use every modelling tool without Git, programming experience or a Tailscale account.
 
-| Task | Command |
+1. **[Download the ZIP](https://github.com/rs-pillai/residential-energy-platform/archive/refs/heads/master.zip)** and extract the whole folder. Access to the private repository or a trusted copy from the owner is required.
+2. **Install Miniforge once** using the instructions for your computer below. Skip this if you already have Conda.
+3. **Run the launcher** in the extracted folder. It prepares the software, asks you to create your own login on first use, and opens [SolarLab](http://127.0.0.1:8050/) in your browser.
+
+| Your computer | How to open SolarLab |
 | --- | --- |
-| Start SolarLab and private Tailscale Serve | `./solarlab start` |
-| Check the listener and find the private HTTPS URL | `./solarlab status` |
-| Disable SolarLab's Serve mapping, then stop the app | `./solarlab stop` |
+| [Windows 10 or 11 (Intel or AMD)](docs/INSTALL.md#windows) | Double-click **Start-SolarLab.cmd**. |
+| [Mac](docs/INSTALL.md#macos) | In Terminal type `bash` followed by a space, drag **Start-SolarLab.command** into the window and press Return. |
+| [Linux](docs/INSTALL.md#linux) | Open a terminal in the extracted folder and run `bash Start-SolarLab.command`. |
 
-The host must stay awake and connected. Start and stop leave the Tailscale client itself alone. For a Mac-only session with Serve off, use `conda activate residential_solar_platform`, then `python app.py`. Open [127.0.0.1:8050](http://127.0.0.1:8050/) and press **Control-C** in Terminal when finished.
+**Keep the text window open.** To stop, save your study, sign out and press **Ctrl+C** in that window. Use the same launcher next time. The local path has been tested on Apple silicon. Windows and Linux still need on-device verification.
 
-> [!IMPORTANT]
-> For a new installation, follow [macOS](docs/INSTALL.md#macos), [Linux](docs/INSTALL.md#linux) or [Windows](docs/INSTALL.md#windows). Create your own administrator with `python scripts/create_user.py` once. No default account exists. Remote access requires both Tailscale and the SolarLab login. Keep Funnel off.
+**Optional phone access** — To reach a running Mac from another device, follow the [private Tailscale guide](docs/TAILSCALE_SETUP.md). After setup, use `./solarlab start`, `./solarlab status` and `./solarlab stop` for that mode.
 
 ## First study
 
-Start with **PV alone** so the relationship between demand timing and solar generation is visible. These four-row synthetic inputs let you check the workflow offline. Save each block as a separate UTF-8 CSV.
+Start with **PV alone** so the relationship between demand timing and solar generation is visible. These four-row synthetic inputs let you check the workflow offline. Open [demand.csv](docs/examples/demand.csv) and [weather.csv](docs/examples/weather.csv) from the project, or save the blocks below as separate UTF-8 files. The [guided exercise](docs/README.md#two-hour-exercise) includes battery and tariff checks.
 
 <details>
 <summary><strong>1. Household Demand · demand.csv</strong></summary>
@@ -113,7 +116,7 @@ Check the final PV step if the largest array wins. A high export price can make 
 
 - [Installation and configuration](docs/INSTALL.md) · [Private networking](docs/TAILSCALE_SETUP.md) · [Security checks](docs/SECURITY.md)
 - [User guide and CSV formats](docs/USER_GUIDE.md) · [Model equations](docs/METHODS.md) · [Optimisation research](docs/optimisation-research.md)
-- [30-page illustrated methods guide](output/pdf/SolarLab_User_and_Methods_Guide.pdf) · Use the current installation guide for startup and security.
+- [40-page illustrated handbook](output/pdf/SolarLab_User_and_Methods_Guide.pdf) · [Topic index and offline tutorial](docs/README.md)
 - [Code architecture and tests](docs/ARCHITECTURE.md) · [Development conventions](AGENTS.md) · [Pinned Python dependencies](requirements.txt)
 
 ## Verify a checkout

@@ -2,10 +2,9 @@
 
 ## Create the first administrator
 
-On the Mac, in an interactive Terminal under your normal macOS account, run
+The [local launcher](INSTALL.md) prompts for this account on first use. If you already have an account, skip creation. For manual setup open a Conda-enabled terminal inside the extracted project folder under your normal computer account. On Windows use Miniforge Prompt. Run the following commands.
 
 ```bash
-cd ~/Documents/residential-energy-platform
 conda activate residential_solar_platform
 python scripts/create_user.py
 ```
@@ -20,7 +19,7 @@ credentials, registration route or second administrator are available.
 
 The running application can see the new account immediately. If stopped,
 use `python app.py` for local-only access or run `./solarlab start` after [Tailscale setup](TAILSCALE_SETUP.md).
-On the Mac use [the loopback address](http://127.0.0.1:8050/). Remote devices
+On the same computer use [the loopback address](http://127.0.0.1:8050/). Remote devices
 use the private HTTPS hostname. After authentication SolarLab opens the
 requested registered page or Overview. Select **Sign out** at the bottom of
 the sidebar to end this session. Sign out before leaving a device unattended.
@@ -28,7 +27,6 @@ the sidebar to end this session. Sign out before leaving a device unattended.
 ## Reset a forgotten password or revoke every session
 
 ```bash
-cd ~/Documents/residential-energy-platform
 conda activate residential_solar_platform
 python scripts/reset_password.py
 ```
@@ -43,14 +41,16 @@ read only the username from the Mac account's local database.
 sqlite3 -readonly "$HOME/Library/Application Support/SolarLab/accounts.sqlite3" "SELECT name FROM users WHERE role='admin'"
 ```
 
-Protect this Mac login. Anyone with control of the same macOS account can
-reset the app password. Use a screen lock, FileVault and encrypted backups.
-The private directory must be owned by your account with mode 700 and
+Protect your computer login. Anyone with control of the same computer account can
+reset the app password. Use a screen lock, disk encryption and private backups.
+On macOS and Linux the folder is `~/Library/Application Support/SolarLab/`. The private directory must be owned by your account with mode 700 and
 `accounts.sqlite3` must be a regular single-link file with mode 600. Unsafe
 permissions or symbolic links cause the application to fail closed.
 Do not delete the database to reset a password. A replacement administrator
 would have a new owner ID. Restore a trusted backup if the database is lost,
 then reset the password. Keep private scenario JSON backups separately.
+
+On Windows, the local folder is `%LOCALAPPDATA%\SolarLab`. Python 3.12.4 or later in the 3.12 series creates a [restricted folder](https://docs.python.org/3.12/library/os.html#os.mkdir). SolarLab uses [pywin32](https://pypi.org/project/pywin32/) to check both the folder and database owner and permissions. Only the signed-in Windows user, owner rights, system and built-in administrators are accepted. Avoid junctions, network shares, hard links and removable filesystems without Windows access controls.
 
 ## What happens when you sign in
 
@@ -71,7 +71,7 @@ then reset the password. Keep private scenario JSON backups separately.
   the cookie. A fresh secret is generated in process memory each launch.
   Restarting invalidates every previous signed session. Use one process.
 - The HTTPS cookie is Secure, HttpOnly, SameSite Strict and host-only.
-  The Mac-only HTTP cookie has a different name and no Secure flag.
+  The local HTTP cookie has a different name and no Secure flag.
   Login records are bound to their origin. No remember-me option exists.
 - Inactivity expires a session after 30 minutes. Activity includes valid
   callback requests and periodic updates after interaction. Passive status

@@ -4,6 +4,8 @@ from unittest.mock import Mock
 
 import pytest
 
+pytest.importorskip("fcntl", reason="The optional Serve controller uses POSIX process locks")
+
 from scripts import control
 
 

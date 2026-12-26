@@ -49,6 +49,10 @@ flowchart LR
 | Path | Responsibility |
 | --- | --- |
 | `app.py` | Creates Dash, assembles the persistent shell, registers callbacks and starts the local server. |
+| `Start-SolarLab.cmd`, `Start-SolarLab.command` | Find a local Conda installation on Windows or macOS/Linux and open the desktop entry point. |
+| `start_local.py` | Reuse the named environment, check package versions, prompt for first login creation and launch on loopback. The desktop entry point never starts a private proxy. |
+| `auth/windows.py` | Check Windows owner and access rules for local account storage using pywin32. The POSIX checks stay in `auth/models.py`. |
+| `tests/test_desktop.py` | Exercise setup decisions, the first account, local browser launch and Windows access rules. |
 | `solarlab` and `scripts/control.py` | Select the project Conda environment and orchestrate guarded start, status and stop. |
 | `tests/test_control.py` | Check repeat starts, port ownership, failed commands and shutdown order with mocks. |
 | `config.py` | Stores the app name and fixed loopback address and port. |

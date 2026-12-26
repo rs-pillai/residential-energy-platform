@@ -4,7 +4,7 @@ import argparse
 import dash
 from flask import session
 from flask_wtf.csrf import generate_csrf
-from waitress import serve
+from waitress import create_server as create_listener, serve
 
 from auth.login import create_server
 from auth.security import MAX_REQUEST
@@ -75,12 +75,27 @@ register_optimisation_callbacks(app)
 register_scenario_callbacks(app)
 
 
-def start(private=False):
+def start(private=False, *, open_browser=False):
     if private:
         from scripts.tailnet import private_host
         server.config["PRIVATE_HOST"] = private_host()
-    serve(server, host=HOST, port=PORT, threads=4, max_request_body_size=MAX_REQUEST,
-          clear_untrusted_proxy_headers=True, expose_tracebacks=False)
+    options = dict(host=HOST, port=PORT, threads=4, max_request_body_size=MAX_REQUEST,
+                   clear_untrusted_proxy_headers=True, expose_tracebacks=False)
+    if not open_browser:
+        return serve(server, **options)
+    import webbrowser
+    listener = create_listener(server, **options)
+    try:
+        url = f"http://{HOST}:{PORT}/"
+        print(f"Open {url} on this computer. Keep this window open. Press Ctrl+C to stop.",
+              flush=True)
+        try:
+            webbrowser.open(url)
+        except (OSError, webbrowser.Error):
+            print("Please open the address above in your browser.")
+        listener.run()
+    finally:
+        listener.close()
 
 
 if __name__ == "__main__":

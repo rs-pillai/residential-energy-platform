@@ -1,1 +1,4 @@
 output/pdf/*.pdf binary
+*.cmd text eol=crlf
+*.command text eol=lf
+solarlab text eol=lf
