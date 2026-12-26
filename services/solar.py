@@ -77,7 +77,8 @@ def parse_csv(data: bytes, site: Site) -> Weather:
 
 
 def upload(contents, filename, site):
-    if not isinstance(filename, str) or not filename.lower().endswith(".csv"):
+    if (not isinstance(filename, str) or not filename.lower().endswith(".csv")
+            or len(filename) > 255 or any(c in filename for c in ("/", "\\", "\x00", "\r", "\n"))):
         raise SolarError("Choose a weather CSV file.")
     if not isinstance(contents, str) or len(contents) > 4 * ((MAX_BYTES + 2) // 3) + 256:
         raise SolarError("Choose a CSV no larger than 8 MiB.")

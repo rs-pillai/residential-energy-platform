@@ -1,13 +1,18 @@
 // Store large snapshots locally. Keep summaries separate so listing projects
 // never loads a year of private intervals into memory for every saved system.
 (function () {
-    function openLibrary() {
+    function openLibrary(owner) {
         return new Promise((resolve, reject) => {
-            const request = indexedDB.open("solarlab-projects", 1);
-            request.onupgradeneeded = () => {
-                request.result.createObjectStore("index", {keyPath: "name"});
-                request.result.createObjectStore("projects");
+            // Adopt the existing single-admin library without rewriting household files.
+            const request = indexedDB.open("solarlab-projects", 2);
+            request.onupgradeneeded = event => {
+                if (!event.oldVersion) {
+                    request.result.createObjectStore("index", {keyPath: "name"});
+                    request.result.createObjectStore("projects");
+                }
+                request.result.createObjectStore("identity").add(owner, "owner");
             };
+            request.onblocked = () => reject(new Error("Close older SolarLab tabs."));
             request.onsuccess = () => resolve(request.result);
             request.onerror = () => reject(request.error);
         });
@@ -46,7 +51,21 @@
         if (action !== "list" && action !== "save" && !selected) return error("Select a scenario first.");
         let db;
         try {
-            db = await openLibrary();
+            const session = await fetch("/auth/session");
+            if (!session.ok) throw new Error();
+            const {owner} = await session.json();
+            db = await openLibrary(owner);
+            const bound = await new Promise((resolve, reject) => {
+                const req = db.transaction("identity").objectStore("identity").get("owner");
+                req.onsuccess = () => resolve(req.result);
+                req.onerror = () => reject(req.error);
+            });
+            if (bound !== owner) return error("This library belongs to a different account.");
+            const permission = await fetch("/auth/library", {
+                method:"POST", headers:{"Content-Type":"application/json"},
+                body:JSON.stringify({owner:bound})
+            });
+            if (!permission.ok) throw new Error();
             const {list, payload} = await transact(db, action, record, selected);
             if (action === "save") selected = record.summary.name;
             if (!list.some(row => row.name === selected)) selected = list[0]?.name || null;

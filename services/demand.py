@@ -80,7 +80,8 @@ def load_upload(contents: str, filename: str, zone: str, minutes: int | None) ->
         settings = ImportSettings(naive_zone=zone, expected_minutes=minutes)
     except ValidationError:
         raise DemandError("Choose a supported time zone and sampling interval.") from None
-    if not isinstance(filename, str) or not filename.lower().endswith(".csv"):
+    if (not isinstance(filename, str) or not filename.lower().endswith(".csv")
+            or len(filename) > 255 or any(c in filename for c in ("/", "\\", "\x00", "\r", "\n"))):
         raise DemandError("Choose one file with a .csv extension.")
     if not isinstance(contents, str) or len(contents) > 4 * ((MAX_BYTES + 2) // 3) + 256:
         raise DemandError("Choose one CSV file no larger than 8 MiB.")

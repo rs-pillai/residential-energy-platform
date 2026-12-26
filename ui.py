@@ -41,7 +41,10 @@ def sidebar():
                 html.Button(icon("close"), id="close-menu", title="Close navigation"),
             ], className="brand-row"),
             html.Nav(sections, **{"aria-label": "Main navigation"}),
-            html.Div([icon("monitor"), "Local workspace"], className="local"),
+            html.Div([
+                html.Span("Administrator", id="account-name"),
+                html.Button("Sign out", id="sign-out", type="button"),
+            ], className="local"),
         ],
         id="sidebar",
     )

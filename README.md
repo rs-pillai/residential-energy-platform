@@ -15,11 +15,15 @@ explains upper-limit solutions and reports eight controlled searches.
 
 ## Launch on macOS
 
-Open Terminal and run these commands.
+Use your existing Conda environment. Install the pinned requirements if
+upgrading, then create your own administrator once at the hidden Terminal
+prompts. Skip account creation on later launches.
 
 ```bash
 cd ~/Documents/residential-energy-platform
 conda activate residential_solar_platform
+python -m pip install -r requirements.txt  # on upgrade
+python scripts/create_user.py            # once only
 python app.py
 ```
 
@@ -28,10 +32,15 @@ process serves the app locally. Leave Terminal running while you use it.
 Press **Control-C** in that Terminal to stop the server. After editing Python
 files, stop and restart the server, then refresh the page. Debug mode is off.
 
-When you enable phone access with `host="0.0.0.0"` in `app.py`, Dash listens on all interfaces
-on port 8050. On the same trusted Wi-Fi, open `http://<Mac-IP>:8050/solar-resource`
-on the phone. Find the IP in System Settings under Wi-Fi → Details → TCP/IP.
-This development server has no login. Avoid public networks and port forwarding.
+For private access from a phone or iPad, use [Tailscale Serve](docs/TAILSCALE_SETUP.md).
+Start with `python app.py --tailscale` instead of the local-only launch.
+Both modes use Waitress on **127.0.0.1:8050 only**. Use the exact loopback
+address on the Mac and the private HTTPS name on other approved devices.
+Leave Funnel disabled. Review [authentication and password recovery](docs/AUTHENTICATION.md)
+and the [security checks and limitations](docs/SECURITY.md). A separate
+browser origin has a separate scenario library. Use a private JSON backup
+to transfer saved projects. These instructions supersede launch and access
+guidance in the earlier modelling PDF.
 
 ### Environment and dependencies
 
@@ -47,7 +56,7 @@ python -m pip check
 
 The executable should end in `envs/residential_solar_platform/bin/python`.
 Using `python -m pip` installs into the same interpreter that runs the app.
-The requirements file pins the fourteen direct dependencies tested on an Apple
+The requirements file pins the direct dependencies tested on an Apple
 silicon Mac. It does not lock every transitive package.
 
 ## Import household demand
@@ -681,10 +690,13 @@ each time. A phone has a separate library.
 | Path | Responsibility |
 | --- | --- |
 | `app.py` | Creates Dash, assembles the persistent shell, registers callbacks and starts the local server. |
-| `config.py` | Stores the app name and local defaults. The launch call in app.py can override these for phone access. |
+| `config.py` | Stores the app name and fixed loopback address and port. |
 | `ui.py` | Builds shared icons, sidebar, guide, Overview cards and read-only module layouts. Its `register_page` helper delegates to Dash Pages. |
 | `platform_guide.py` | Provides the ten in-app guide topics keyed by route. |
 | `economy_ui.py` | Builds reusable input controls and navigation for the two financial pages. |
+| `auth/` | Flask login, administrator storage, permissions, request guards and login assets. |
+| `scripts/` | Local account creation, recovery and guarded Serve management. |
+| `tests/test_security.py` | Authentication, access, session, isolation and deployment checks. |
 | `engine/tariffs.py` | Validates weekly price bands and computes local-time bills and credits. |
 | `engine/finance.py` | Projects annual cash flows, inventory carry-over, NPV and payback. |
 | `services/economics.py` | Validates browser settings and combines the physical and financial models. |
@@ -789,7 +801,7 @@ the shell for an unknown URL, so the tests also submit the page routing request
 and check the actual layout and title. The request helper depends on the pinned
 Dash version. Review it when upgrading Dash.
 
-For browser verification, start the app, click every sidebar link and confirm
+For browser verification, start the app, sign in, click every sidebar link and confirm
 that the highlighted entry, URL and heading agree. Open and close the guide.
 Check the empty library in a fresh browser, save a test scenario, reload it and verify the results. Narrow the window
 to verify the menu button, then select a module and confirm the drawer closes.

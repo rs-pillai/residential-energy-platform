@@ -20,9 +20,9 @@ ROUTES = {
 }
 
 
-@pytest.fixture(scope="module")
-def client():
-    return app.server.test_client()
+@pytest.fixture
+def client(signed_browser):
+    return signed_browser
 
 
 def components(node, kind):
@@ -77,6 +77,8 @@ def test_route_content(client, path, name):
     labels = [span["children"] for span in components(page, "Span")]
     assert "Not implemented" not in labels
     if path == "/":
+        hero = next(section for section in components(page, "Section") if section.get("className") == "hero")
+        assert hero["children"][0]["type"] == "H1"
         assert labels.count("Available") == 8
     elif path == "/simulation-results":
         assert list(components(page, "Checklist"))

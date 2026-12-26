@@ -35,7 +35,7 @@ aside {
   overflow: auto;
   z-index: 5;
 }
-.brand-row, .brand, .local, .nav-link, header, button, .back, .section-heading, .phase {
+.brand-row, .brand, .local, .nav-link, header, button, .back, .section-heading {
   display: flex;
   align-items: center;
 }
@@ -110,18 +110,9 @@ main:focus { outline: none; }
   padding: 30px 3.6%;
   min-height: clamp(225px, 18vw, 285px);
 }
-.phase {
-  color: #1e5db5;
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: .12em;
-  gap: 9px;
-}
-.phase::before { content: ""; width: 22px; height: 2px; background: #2b71d7; }
 .hero h1 {
   text-wrap: balance;
-  margin: 14px 0 10px;
+  margin: 0 0 10px;
   font-size: clamp(28px, 2.65vw, 44px);
   letter-spacing: -.04em;
   font-weight: 690;
@@ -229,7 +220,7 @@ dialog p { margin-top: 8px; }
   }
   .hero p, .hero h1 { max-width: none; }
   .hero p { font-size: 14px; }
-  .hero h1 { margin: 10px 0 6px; }
+  .hero h1 { margin-bottom: 6px; }
   .section-heading { margin: 25px 0 12px; }
   .cards { grid-template-columns: 1fr; gap: 10px; }
   .inputs .card:nth-child(n) { grid-column: auto; }
@@ -244,3 +235,7 @@ dialog p { margin-top: 8px; }
 @media (max-width: 450px) {
   #open-guide { font-size: 0; gap: 0; padding: 10px; }
 }
+
+.local { flex-wrap: wrap; justify-content: space-between; }
+#account-name { overflow-wrap: anywhere; font-weight: 600; color: var(--ink); }
+#sign-out { color: var(--blue); font-weight: 600; padding: 8px 0; min-height: 40px; }

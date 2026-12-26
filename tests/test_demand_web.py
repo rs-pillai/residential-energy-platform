@@ -2,7 +2,11 @@
 
 from base64 import b64encode
 
+import pytest
+
 from app import app
+
+pytestmark = pytest.mark.usefixtures("authenticated_callbacks")
 
 CSV = "timestamp,demand_kw\n2024-01-01T23:45,2\n2024-01-02T00:15,4"
 

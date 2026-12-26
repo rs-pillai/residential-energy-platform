@@ -1,6 +1,13 @@
 """Create the Dash application and the frame shared by every page."""
 
+import argparse
 import dash
+from flask import session
+from flask_wtf.csrf import generate_csrf
+from waitress import serve
+
+from auth.login import create_server
+from auth.security import MAX_REQUEST
 from dash import Dash, dcc, html
 
 from callbacks.balance import register_callbacks as register_balance_callbacks
@@ -14,7 +21,20 @@ from callbacks.solar import register_callbacks as register_solar_callbacks
 from config import APP_NAME, HOST, PORT
 from ui import guide, icon, sidebar
 
-app = Dash(__name__, use_pages=True, title=APP_NAME, update_title=None)
+
+class SolarDash(Dash):
+    def interpolate_index(self, **kwargs):
+        # Per-response tokens, never placed in the shared Dash layout.
+        kwargs["metas"] += (
+            f'<meta name="csrf-token" content="{generate_csrf()}">'
+            f'<meta name="page-id" content="{session["page_id"]}">'
+            '<script src="/auth-static/session.js"></script>'
+        )
+        return super().interpolate_index(**kwargs)
+
+
+server = create_server(lambda: {p["path"] for p in dash.page_registry.values()})
+app = SolarDash(__name__, server=server, use_pages=True, title=APP_NAME, update_title=None)
 
 # Dash replaces the contents of page_container when the URL changes.
 app.layout = html.Div([
@@ -54,5 +74,16 @@ register_sensitivity_callbacks(app)
 register_optimisation_callbacks(app)
 register_scenario_callbacks(app)
 
+
+def start(private=False):
+    if private:
+        from scripts.tailnet import private_host
+        server.config["PRIVATE_HOST"] = private_host()
+    serve(server, host=HOST, port=PORT, threads=4, max_request_body_size=MAX_REQUEST,
+          clear_untrusted_proxy_headers=True, expose_tracebacks=False)
+
+
 if __name__ == "__main__":
-    app.run(host=HOST, port=PORT, debug=False)
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--tailscale", action="store_true", help="Accept this Mac's private HTTPS hostname too")
+    start(parser.parse_args().tailscale)

@@ -7,6 +7,25 @@ labelled **Not implemented** until they work end to end. Never use invented
 financial metrics, time series or simulation results in the interface. Stop
 at each requested milestone for review. The roadmap is planning guidance.
 
+## Private access contract
+
+- Keep Waitress exclusively on 127.0.0.1:8050, debug off. Accept only the
+  fixed local host and, in private mode, this node’s exact Tailscale hostname.
+  Reject non-loopback connections. Never trust forwarded headers or use
+  Tailscale identity in place of login. Never enable Funnel or public access.
+- Keep authentication in auth/, local administrator tools in scripts/ and
+  account state outside the repository. Never request or log passwords,
+  cookies, form tokens or datasets. Use getpass, Argon2id and revocable
+  server-side login records. Require CSRF checks for all writes including
+  Dash callbacks. Default-deny new routes, downloads, roles and owners.
+- Before network changes obtain approval and inspect Serve and Funnel.
+  Do not replace existing mappings. Keep policy changes separate for review.
+  Disable the SolarLab mapping before releasing port 8050 for another service.
+- Test authentication with disposable accounts in temporary directories.
+  Never use the real account database in tests. Keep existing session and
+  scenario boundaries. Document any access changes in docs/SECURITY.md,
+  docs/AUTHENTICATION.md and docs/TAILSCALE_SETUP.md.
+
 ## Architecture
 
 - Use the existing `residential_solar_platform` Conda environment. Activate it

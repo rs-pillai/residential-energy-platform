@@ -10,6 +10,8 @@ from app import app
 from engine.balance import EnergySeries
 from services.balance import run_balance
 
+pytestmark = pytest.mark.usefixtures("authenticated_callbacks")
+
 DEMAND = "timestamp,demand_kwh\n2024-06-01 11:00,0\n2024-06-01 11:30,2"
 WEATHER = ("timestamp,ghi_wm2,dni_wm2,dhi_wm2,temp_air_c,wind_ms\n"
            "2024-06-01 11:00,500,400,200,20,3\n2024-06-01 12:00,500,400,200,20,3")

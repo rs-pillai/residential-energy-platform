@@ -19,3 +19,19 @@ htmlcov/
 /results/*
 /cache/*
 !/**/.gitkeep
+
+# Local authentication, personal backups and key material
+/database/
+/instance/
+*.db
+*.db-*
+*.sqlite*
+*.pem
+*.key
+*.p12
+secrets.*
+solarlab-scenario*.json
+/simulation*.csv
+/sizing*.csv
+/optimisation*.pdf
+/simulation*.pdf
